@@ -290,6 +290,14 @@ The distinction matters:
 The practical consequence: **editing a GeoJSON copy does not change what visitors see.** Export
 `.regions.json` again afterwards if the published teaching regions should change.
 
+**Geometry interoperability contract.** The interchange exporter writes point and line coordinates
+in their original sequence, because line direction and ordered points can be meaningful to external
+tools. Polygon and multipolygon holes and fractional coordinates are preserved, but area-ring
+orientation/start position is a topology detail and may be normalized by QuPath/JTS across versions.
+Validation must therefore compare area geometries semantically/topologically rather than comparing
+raw GeoJSON bytes. This keeps the exchange stable across QuPath 0.6/0.7 and the 0.8 development
+change that limits normalization to area geometries.
+
 `Bölge dosyasını GeoJSON'a çevir…` is **one-way** — it reads an existing `.regions.json` and writes
 `.regions.geojson` — but it does so **without opening the slide**, copying the stored geometry
 directly and so avoiding QuPath's ROI coordinate rounding.
