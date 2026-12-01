@@ -14,7 +14,10 @@ import com.google.gson.JsonParser;
 import com.patolojiatlasi.qupath.quiz.QuizGeometry;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.MultiLineString;
+import org.locationtech.jts.geom.MultiPoint;
 import org.locationtech.jts.geom.MultiPolygon;
+import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 
 import qupath.lib.objects.PathAnnotationObject;
@@ -243,10 +246,43 @@ public final class RegionsGeoJson {
         return value.isBlank() ? null : value;
     }
 
-    /** Avoid an additional JSON rounding pass on QuPath's already quantized ROI coordinates. */
+    /**
+     * Serialize common ROI geometries directly so interchange semantics do not depend on
+     * QuPath-version-specific geometry normalization. In particular, point order and line
+     * direction are meaningful to downstream tools and must survive a 0.6/0.7/0.8 round trip.
+     * Area geometries retain their rings and holes; callers should compare them topologically
+     * rather than requiring byte-identical ring orientation.
+     */
     private static JsonElement geometryJson(ROI roi) {
         var geometry = roi.getGeometry();
         JsonObject object = new JsonObject();
+
+        if (geometry instanceof Point point) {
+            object.addProperty("type", "Point");
+            object.add("coordinates", coordinateJson(point.getCoordinate()));
+            return object;
+        }
+        if (geometry instanceof MultiPoint multiPoint) {
+            JsonArray points = new JsonArray();
+            for (int i = 0; i < multiPoint.getNumGeometries(); i++)
+                points.add(coordinateJson(((Point)multiPoint.getGeometryN(i)).getCoordinate()));
+            object.addProperty("type", "MultiPoint");
+            object.add("coordinates", points);
+            return object;
+        }
+        if (geometry instanceof LineString line) {
+            object.addProperty("type", "LineString");
+            object.add("coordinates", lineCoordinates(line));
+            return object;
+        }
+        if (geometry instanceof MultiLineString multiLine) {
+            JsonArray lines = new JsonArray();
+            for (int i = 0; i < multiLine.getNumGeometries(); i++)
+                lines.add(lineCoordinates((LineString)multiLine.getGeometryN(i)));
+            object.addProperty("type", "MultiLineString");
+            object.add("coordinates", lines);
+            return object;
+        }
         if (geometry instanceof Polygon polygon) {
             object.addProperty("type", "Polygon");
             object.add("coordinates", polygonCoordinates(polygon));
@@ -255,7 +291,7 @@ public final class RegionsGeoJson {
         if (geometry instanceof MultiPolygon multiPolygon) {
             JsonArray polygons = new JsonArray();
             for (int i = 0; i < multiPolygon.getNumGeometries(); i++)
-                polygons.add(polygonCoordinates((Polygon) multiPolygon.getGeometryN(i)));
+                polygons.add(polygonCoordinates((Polygon)multiPolygon.getGeometryN(i)));
             object.addProperty("type", "MultiPolygon");
             object.add("coordinates", polygons);
             return object;
@@ -265,21 +301,24 @@ public final class RegionsGeoJson {
 
     private static JsonArray polygonCoordinates(Polygon polygon) {
         JsonArray rings = new JsonArray();
-        rings.add(ringCoordinates(polygon.getExteriorRing()));
+        rings.add(lineCoordinates(polygon.getExteriorRing()));
         for (int i = 0; i < polygon.getNumInteriorRing(); i++)
-            rings.add(ringCoordinates(polygon.getInteriorRingN(i)));
+            rings.add(lineCoordinates(polygon.getInteriorRingN(i)));
         return rings;
     }
 
-    private static JsonArray ringCoordinates(LineString ring) {
+    private static JsonArray lineCoordinates(LineString line) {
         JsonArray points = new JsonArray();
-        for (Coordinate coordinate : ring.getCoordinates()) {
-            JsonArray point = new JsonArray();
-            point.add(coordinate.x);
-            point.add(coordinate.y);
-            points.add(point);
-        }
+        for (Coordinate coordinate : line.getCoordinates())
+            points.add(coordinateJson(coordinate));
         return points;
+    }
+
+    private static JsonArray coordinateJson(Coordinate coordinate) {
+        JsonArray point = new JsonArray();
+        point.add(coordinate.x);
+        point.add(coordinate.y);
+        return point;
     }
 
     private static JsonObject boundingBoxGeometry(JsonObject region) {
