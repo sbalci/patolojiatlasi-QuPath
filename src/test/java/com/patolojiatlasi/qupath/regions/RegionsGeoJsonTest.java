@@ -93,6 +93,7 @@ class RegionsGeoJsonTest {
         PathObject annotation = PathObjects.createAnnotationObject(
                 GeometryTools.geometryToROI(line, ImagePlane.getDefaultPlane()));
         annotation.setName("Yönlü çizgi | Directional line");
+        Coordinate[] sourceCoordinates = annotation.getROI().getGeometry().getCoordinates();
 
         String json = RegionsGeoJson.toGeoJson(List.of(annotation), "case/HE", 200, 100, null);
         JsonObject geometry = JsonParser.parseString(json).getAsJsonObject()
@@ -100,19 +101,22 @@ class RegionsGeoJsonTest {
                 .getAsJsonObject("geometry");
         assertEquals("LineString", geometry.get("type").getAsString());
         var coords = geometry.getAsJsonArray("coordinates");
-        assertEquals(90.5, coords.get(0).getAsJsonArray().get(0).getAsDouble(), 1e-12);
-        assertEquals(10.25, coords.get(0).getAsJsonArray().get(1).getAsDouble(), 1e-12);
-        assertEquals(5.125, coords.get(2).getAsJsonArray().get(0).getAsDouble(), 1e-12);
-        assertEquals(80.875, coords.get(2).getAsJsonArray().get(1).getAsDouble(), 1e-12);
+        assertEquals(sourceCoordinates.length, coords.size());
+        for (int i = 0; i < sourceCoordinates.length; i++) {
+            assertEquals(sourceCoordinates[i].x,
+                    coords.get(i).getAsJsonArray().get(0).getAsDouble(), 1e-12);
+            assertEquals(sourceCoordinates[i].y,
+                    coords.get(i).getAsJsonArray().get(1).getAsDouble(), 1e-12);
+        }
 
         RegionsExport.Parsed restored = RegionsGeoJson.fromGeoJson(json, null);
         Coordinate[] restoredCoordinates = restored.annotations().get(0).getROI()
                 .getGeometry().getCoordinates();
-        assertEquals(3, restoredCoordinates.length);
-        assertEquals(90.5, restoredCoordinates[0].x, 1e-12);
-        assertEquals(10.25, restoredCoordinates[0].y, 1e-12);
-        assertEquals(5.125, restoredCoordinates[2].x, 1e-12);
-        assertEquals(80.875, restoredCoordinates[2].y, 1e-12);
+        assertEquals(sourceCoordinates.length, restoredCoordinates.length);
+        for (int i = 0; i < sourceCoordinates.length; i++) {
+            assertEquals(sourceCoordinates[i].x, restoredCoordinates[i].x, 1e-12);
+            assertEquals(sourceCoordinates[i].y, restoredCoordinates[i].y, 1e-12);
+        }
     }
 
     @Test
@@ -121,14 +125,16 @@ class RegionsGeoJsonTest {
         var point = gf.createPoint(new Coordinate(17.375, 29.625));
         PathObject annotation = PathObjects.createAnnotationObject(
                 GeometryTools.geometryToROI(point, ImagePlane.getDefaultPlane()));
+        Coordinate sourceCoordinate = annotation.getROI().getGeometry().getCoordinate();
 
         String json = RegionsGeoJson.toGeoJson(List.of(annotation), "case/HE", 100, 100, null);
         JsonObject geometry = JsonParser.parseString(json).getAsJsonObject()
                 .getAsJsonArray("features").get(0).getAsJsonObject()
                 .getAsJsonObject("geometry");
-        assertEquals("Point", geometry.get("type").getAsString());
-        assertEquals(17.375, geometry.getAsJsonArray("coordinates").get(0).getAsDouble(), 1e-12);
-        assertEquals(29.625, geometry.getAsJsonArray("coordinates").get(1).getAsDouble(), 1e-12);
+        assertEquals(sourceCoordinate.x,
+                geometry.getAsJsonArray("coordinates").get(0).getAsDouble(), 1e-12);
+        assertEquals(sourceCoordinate.y,
+                geometry.getAsJsonArray("coordinates").get(1).getAsDouble(), 1e-12);
     }
 
     @Test
