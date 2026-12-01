@@ -111,8 +111,12 @@ failing must never be able to wedge the sweep.
 `LOOKAHEAD_SEC = 0.15` — about 2–5 % of a field. **It must stay small, and this is not a tuning
 preference.**
 
-`getTilesToRequest` is pure computation: it works out which tiles a region needs, it does **not**
-enqueue them. Only the viewer's own paint enqueues tiles, and only for what is actually on screen.
+`ImageServer.getTileRequestManager().getTileRequests(probeRequest)` is pure computation: it
+works out which tiles a region needs, it does **not** enqueue them. Only the viewer's own paint
+enqueues tiles, and only for what is actually on screen. The probe request is clipped to the image
+bounds before it reaches the tile manager, so slide-edge fields remain valid under QuPath 0.8's
+stricter region checks.
+
 So a lookahead band reaching past the viewport edge is never requested, never cached, and its
 readiness is pinned at zero — the sweep holds, the band never comes on screen, and the hold never
 lifts. A large lookahead does not make the sweep smoother; it deadlocks it.
@@ -120,6 +124,24 @@ lifts. A large lookahead does not make the sweep smoother; it deadlocks it.
 A sub-frame lookahead keeps the early warning while staying inside the region the viewer has already
 asked for, so the worst case is bounded and self-recovering. **`LOOKAHEAD_SEC = 0.0`** degenerates to
 "probe the current viewport" and is the always-safe fallback.
+
+### QuPath 0.6/0.7 ↔ 0.8 cache compatibility
+
+The tile-manager API is shared by QuPath 0.6, 0.7 and the 0.8 development line, but the viewer cache
+API is not. In 0.6/0.7 the GUI region store lives under
+`qupath.lib.gui.images.stores` and exposes `getCachedTile(server, request)`; in 0.8 the store moved
+to `qupath.lib.images.stores` and cache lookup is `getCache().getIfPresent(request)`.
+
+`AutoviewSweep` therefore obtains the GUI store and performs the cache lookup through a narrow
+reflection bridge. This is deliberate: a direct compiled invocation of
+`QuPathGUI.getImageRegionStore()` would encode the old return-type package in the JVM method
+descriptor and can fail linkage after the package move. The bridge never requests a missing tile; it
+only asks whether the viewer already has it. If neither supported cache shape is available, the probe
+fails open and the sweep continues without tile-aware pacing rather than wedging.
+
+The remote DZI reader itself is unchanged by this compatibility patch. Existing DZI tests still
+require corrupt tile bytes to fail rather than render as a valid white tile; HTTP retry/recovery
+behavior remains a separate runtime acceptance concern.
 
 ### The stall watchdog
 
