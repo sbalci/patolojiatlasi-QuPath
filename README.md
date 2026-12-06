@@ -1,11 +1,15 @@
-# QuPath Patoloji Atlası extension
+# Patoloji Atlası for QuPath | Digital Pathology Slide Browser
+
+Stream whole-slide pathology images (WSI) from [Histopathology Atlas](https://www.histopathologyatlas.com/) directly in QuPath. Browse real teaching cases by diagnosis, organ or stain, compare available stains side by side, and assemble slide collections for teaching and self-study.
+
+[Install the QuPath extension](#install) · [Technical overview for developers](#how-it-works-for-developers) · [Türkçe hızlı başlangıç](#türkçe-hızlı-başlangıç-kılavuzu-patologlar-için)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/sbalci/patolojiatlasi-QuPath)](https://github.com/sbalci/patolojiatlasi-QuPath/releases/latest)
 [![Build](https://github.com/sbalci/patolojiatlasi-QuPath/actions/workflows/build.yml/badge.svg)](https://github.com/sbalci/patolojiatlasi-QuPath/actions/workflows/build.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21443833.svg)](https://doi.org/10.5281/zenodo.21443833)
 
-**Türkçe:** patolojiatlasi.com'daki slaytları dosya indirmeden QuPath içinde açın. · **English:** open the patolojiatlasi.com slides inside QuPath without downloading files — [jump to the English documentation](#about).
+**Türkçe:** [Patoloji Atlası](https://www.patolojiatlasi.com/) slaytlarını QuPath içinde açın, aynı olgunun farklı boyamalarını karşılaştırın ve eğitim için slayt koleksiyonları hazırlayın.
 
 ---
 
