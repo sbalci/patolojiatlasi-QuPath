@@ -38,6 +38,11 @@ keywords:
   - "DZI"
   - "image streaming"
   - "pathology education"
+  - "QuPath extension"
+  - "histopathology"
+  - "histopathology atlas"
+  - "digital pathology teaching"
+  - "medical education"
 references:
   - type: software
     title: "QuPath: Open source software for digital pathology image analysis"

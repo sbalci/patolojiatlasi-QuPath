@@ -1,8 +1,10 @@
 # Patoloji Atlası for QuPath | Digital Pathology Slide Browser
 
-Stream whole-slide pathology images (WSI) from [Histopathology Atlas](https://www.histopathologyatlas.com/) directly in QuPath. Browse real teaching cases by diagnosis, organ or stain, compare available stains side by side, and assemble slide collections for teaching and self-study.
+**A free, open-source QuPath extension (QuPath 0.6+) that opens the whole-slide images (WSI) of the [Patoloji Atlası / Histopathology Atlas](https://www.histopathologyatlas.com/) inside QuPath.** Slides are served as Deep Zoom (DZI) pyramids and streamed tile by tile, so there is nothing to download. Browse real histopathology teaching cases by diagnosis, organ or stain, compare stains side by side, and build slide collections, quizzes and projects for digital pathology teaching and self-study. Aimed at pathologists, pathology trainees and educators, and at computational-pathology researchers who want atlas slides in a QuPath project.
 
-[Install the QuPath extension](#install) · [Technical overview for developers](#how-it-works-for-developers) · [Türkçe hızlı başlangıç](#türkçe-hızlı-başlangıç-kılavuzu-patologlar-için)
+**Quick start:** QuPath → *Extensions → Manage extensions → Manage extension catalogs → Add* → paste `https://github.com/sbalci/patolojiatlasi-QuPath` → *Install* → restart QuPath → *Extensions → Patoloji Atlası → Slaytlara göz at…* ([details](#install)).
+
+[Install the QuPath extension](#install) · [Technical overview for developers](#how-it-works-for-developers) · [Türkçe hızlı başlangıç](#türkçe-hızlı-başlangıç-kılavuzu-patologlar-için) · [Documentation site](https://www.serdarbalci.com/patolojiatlasi-QuPath/)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/sbalci/patolojiatlasi-QuPath)](https://github.com/sbalci/patolojiatlasi-QuPath/releases/latest)
@@ -54,8 +56,8 @@ Bilgisayarınızda **QuPath 0.6.0 veya daha yeni** bir sürüm kurulu olmalıdı
 - **Slayt arama ve açma (`Extensions → Patoloji Atlası → Slaytlara göz at…`):**
   - Arama kutusuna Türkçe veya İngilizce **tanı, organ veya boya adı** (örn. `gastrit`, `ksantogranülomatöz`, `CD3`, `PAS`) yazarak filtreleyin.
   - İstediğiniz vakaya **çift tıklayın** veya **QuPath'te aç** düğmesine basın; slayt internet üzerinden anında yüklenir.
-- **Sade görünüm (`Extensions → Patoloji Atlası → Sade görünüm (yalnızca görüntüleyici)`):**
-  - Ders anlatırken veya slayt incelerken QuPath'in sol/sağ panellerini tek tıkla gizleyip tam ekran slayt görünümüne geçer.
+- **Basit görünüm (`Extensions → Patoloji Atlası → Basit görünüm (analiz menülerini gizle)`):**
+  - Ders anlatırken veya slayt incelerken QuPath'in analiz odaklı üst menülerini (Analyze, Classify, Automate, TMA) gizleyerek okumaya odaklı bir arayüz sağlar; aynı işaretli seçeneği kaldırınca menüler geri gelir. Yalnızca oturum boyunca geçerlidir.
 - **Aynı vakanın boyalarını yan yana karşılaştırma (`Extensions → Patoloji Atlası → Karşılaştır → Bu vakanın boyalarını karşılaştır…`):**
   - Açık olan vakanın H&E, İHK ve özel boyalarını QuPath'in eş zamanlı (senkronize) bölünmüş ekranında yan yana açar; birinde gezindiğinizde diğer boyalar da aynı alanı takip eder.
 - **Kendi vakanızın yanında referans açma (`Extensions → Patoloji Atlası → Referans → Referans slayt aç…`):**
@@ -330,7 +332,7 @@ running the same extension.
 
 ## Requirements
 
-- **QuPath 0.6.x** (built against the 0.6 API; runs on Java 21).
+- **QuPath 0.6 or newer** (built against the 0.6 API; QuPath 0.6 runs on Java 21).
 - Internet access at runtime (slides stream from `images.patolojiatlasi.com`).
 
 ---

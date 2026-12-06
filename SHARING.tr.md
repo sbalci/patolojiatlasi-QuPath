@@ -1,11 +1,19 @@
 # Araştırma projesini paylaşma kılavuzu
 
-Bir **QuPath gezinme-kaydı araştırma projesini** (sessiz, anonim odak/gezinme kaydı) katılımcı
-araştırmacılara nasıl dağıtacağınızı ve verilerini geri alacağınızı anlatır — uzamsal · zamansal ·
-yönsel inceleme araştırması için. İki bölüm: bir **araştırmacı hızlı kılavuzu** (projeyi açan kişiye
-verin) ve bir **koordinatör kılavuzu** (projeyi hazırlayıp gönderen için).
+`qupath-extension-atlas` QuPath eklentisiyle dijital patoloji tam kesit görüntüleri (WSI) üzerinde
+**kör (blinded) slayt inceleme çalışması** yürüten **çalışma koordinatörleri ve katılımcı
+araştırmacılar** için kılavuzdur. Sessiz ve anonim odak/gezinme kaydı yapan bir **QuPath araştırma
+projesini** katılımcılara nasıl dağıtacağınızı ve verilerini nasıl geri alacağınızı anlatır; uzamsal ·
+zamansal · yönsel inceleme araştırması içindir (göz izleyici olmadan, göz izleme benzeri çözümleme).
 
-> **"QuPath yeterli mi, eklenti de gerekli mi?" kısa yanıt — İkisi de gerekli.** Yalnız QuPath
+**Hızlı başlangıç:** Araştırmacılar → [1. bölüm](#1-qupath--eklentiyi-kurun--projeyi-açmadan-önce); sonra projeyi açın, slaytları
+normal şekilde inceleyin, en sonda tek bir `atlas-focus_*.zip` dosyasını e-postayla geri gönderin.
+Koordinatörler → [Gönderilecek paket](#gönderilecek-paket), ardından [onay modeli](#onay-modeli--ve-gözlemci-etkisi-dengesi-mutlaka-okuyun).
+
+İki bölüm var: bir **araştırmacı hızlı kılavuzu** (projeyi açan kişiye verin) ve bir **koordinatör
+kılavuzu** (projeyi hazırlayıp gönderen için).
+
+> **"QuPath yeterli mi, eklenti de gerekli mi?" sorusunun kısa yanıtı: ikisi de gerekli.** Yalnız QuPath
 > yetmez. `qupath-extension-atlas` eklentisi (1) atlas slaytlarını açan Deep-Zoom okuyucuyu ve
 > (2) kayıt + onay mekanizmasının tamamını sağlar. Eklenti olmadan atlas slaytları görüntülenmez ve
 > kayıt bayrağı hiçbir şey yapmaz.
@@ -38,13 +46,13 @@ verin) ve bir **koordinatör kılavuzu** (projeyi hazırlayıp gönderen için).
 
 ### 2. Projeyi açın
 
-1. Proje klasörünü kararlı bir yere açın (ör. Belgeler). İçindeki dosyaları dışarı taşımayın
+1. Proje zip'ini kalıcı bir klasöre çıkarın (ör. Belgeler). İçindeki dosyaları başka yere taşımayın
    (`project.qpproj`, `data/`, `atlas-research.json`, …).
 2. QuPath → `File ▸ Project… ▸ Open project…` → **`project.qpproj`** seçin.
 3. İlk açılışta bir kez **"Araştırma kaydı"** bildirimi görebilirsiniz: kabul ederseniz baktığınız
    bölgeler ve süre **anonim ve sessizce** kaydedilir (kimlik yok, ekranda hiçbir şey gösterilmez).
-   Katılmak için **Tamam**'a basın. *(Bazı çalışmalar onayı kayıt sırasında ayrıca alır; o durumda
-   bildirim görünmez — koordinatörünüze sorun.)*
+   Katılmak için **Tamam**'a basın. *(Bazı çalışmalarda onay, katılımcı alımı sırasında ayrıca alınır;
+   o durumda bildirim görünmez — koordinatörünüze sorun.)*
 4. **Bir slayt açılmazsa** ve proje **kendi yerel slaytlarınızı** kullanıyorsa: QuPath dosyayı
    yeniden bağlamayı önerir — koordinatörün **ayrıca** gönderdiği slayt dosyalarını kaydettiğiniz
    klasörü gösterin. Atlas slaytları yeniden bağlama gerektirmez (URL'den akar).
@@ -86,9 +94,9 @@ gönderilebilir. Bu *veri* zip'i, aldığınız *proje* zip'inden **farklı bir 
 
 - **Eklenti gerçekten gerekli mi?** Evet — yukarıya bakın. Yalnız QuPath slaytları açamaz ve kayıt yapamaz.
 - **Slayt yüklenmiyor.** Atlas slaytı → internetinizi kontrol edin. Kendi slaytınız → yeniden bağlayın (adım 2.4).
-- **Verim nerede?** Proje klasöründe: `atlas-focus/` ve `atlas-focus_*.zip`.
+- **Verilerim nerede?** Proje klasöründe: `atlas-focus/` ve `atlas-focus_*.zip`.
 - **Anonim mi?** Evet — ad yok, rastgele kimlik, yalnızca tarih.
-- **"Kaydederken" hiçbir şey olmuyor.** Doğru — tasarım gereği gizli; kayıt görünmezdir.
+- **Kayıt sırasında ekranda hiçbir şey görünmüyor.** Doğru — kayıt tasarım gereği gizlidir ve görünmez.
 - **Kaydı kendim kontrol edebilir/açıp kapatabilir miyim?** Normalde gerekmez — proje sizin için
   başlatır. İsteğe bağlı elle geçiş: **Extensions ▸ Araştırma ▸ Odak ısı haritası ▸ Gezinme kaydı
   (araştırma)** (ör. açık olduğunu doğrulamak için).
@@ -116,42 +124,42 @@ Dağıttığınız zip'e şunları koyun (küçük tutun — aşağıdaki slayt 
   slaytlarınızdan **normal bir QuPath projesi** kurun, sonra iki yoldan biriyle araştırma projesi
   olarak işaretleyin:
   - **Tek tık (önerilen):** proje açıkken **Extensions ▸ Araştırma ▸ "Mevcut projeyi araştırma
-    projesi yap (gezinme kaydı)…"** proje ayar dosyasını (`atlas-research.json`) sizin için yazar, bir kez onaylar ve bu oturumda da
-    kaydı hemen başlatır.
+    projesi yap (gezinme kaydı)…"** `atlas-research.json` dosyasını sizin için yazar, bir kez onay ister ve kaydı bu oturumda da
+    hemen başlatır.
   - **Elle:** proje klasörüne kendiniz bir `atlas-research.json` dosyası ekleyin:
     ```json
     { "schema": "atlas-research/1", "blindedTracking": true, "consented": false }
     ```
-  Her iki yolda da eklentinin proje-açılış kancası proje ayar dosyasını (`atlas-research.json`) slayt kaynağından bağımsız okur; kayıt
-  her açılışta başlar. **Slayt dosyalarını ayrıca gönderin** (büyüktürler — projeye sıkıştırmak
+  Her iki yolda da eklenti, proje her açıldığında `atlas-research.json` dosyasını slayt kaynağından
+  bağımsız olarak okur; kayıt her açılışta başlar. **Slayt dosyalarını ayrıca gönderin** (büyüktürler — projeye sıkıştırmak
   pratik değildir); alıcılar açarken yeniden bağlar.
 
 ### Onay modeli — ve gözlemci etkisi dengesi (mutlaka okuyun)
 
-Bir okuyucuya, tam işe başlarken izlendiğini söylemek **nasıl baktığını değiştirebilir**
+Okuyucuya, işe başladığı anda izlendiğini söylemek **nasıl baktığını değiştirebilir**
 (tepkisellik / Hawthorne etkisi) — bu da tarafsız tasarımı zayıflatır. Bilinçli seçin:
 
-- **(A) Kayıtta onay + sessiz kayıt — geçerlilik için önerilen.** Yazılı bilgilendirilmiş onayı
-  **kayıt anında bir kez** alın (etik kurul onaylı; genel ifade, ör. "slayt yazılımını kullanımınız
+- **(A) Katılımcı alımında onay + sessiz kayıt — geçerlilik için önerilen.** Yazılı bilgilendirilmiş onamı
+  **katılımcı alımı sırasında bir kez** alın (etik kurul onaylı; genel ifade, ör. "slayt yazılımını kullanımınız
   anonim olarak kaydedilebilir"), sonra `atlas-research.json` içinde **`"consented": true`** ile
   gönderin ki **uygulama içi bildirim çıkmasın** ve davranış doğal kalsın. Tepkiselliği ayrıca
   azaltın: genel çerçeveleme (ölçtüğünüz değişkeni — bakış/süre — adlandırmak zorunda değilsiniz;
-  etik kurullar, bilgilendirmeyle birlikte eksik-ama-aldatıcı-olmayan açıklamaya izin verir), **doğal
+  etik kurullar, sonradan bilgilendirme (debrief) koşuluyla eksik ama yanıltıcı olmayan açıklamaya izin verir), **doğal
   görev** (gerçek tanı/eğitim işi) ve **alışma** (ilk birkaç ısınma oturumunu dışarıda bırakın).
-  Sonrasında katılımcıları bilgilendirin ve veriyi geri çekme seçeneği sunun.
+  Çalışma bitince katılımcıları bilgilendirin ve verilerini geri çekme seçeneği sunun.
 - **(B) Uygulama içi oturum onayı.** **`"consented": false`** ile gönderin; her okuyucu ilk açılışta
-  bir kez bildirimi görür. Dijital onay kaydı olarak en basit, ama en çok yönlendirici olan.
+  bir kez bildirimi görür. Dijital onay kaydı olarak en basit seçenektir, ancak katılımcıyı en çok yönlendiren de budur.
 - **Yararlı gerçek:** **karşılaştırmalı** sorularda (uzman vs asistan, koşul A vs B) gözlemci etkisi
   gruplar arasında ortak bir sabittir ve **büyük ölçüde birbirini götürür** — bir miktar tepkisellikle
   bile karşılaştırmalar geçerli kalır.
 
 > ⚠️ **Onay tuzağı.** Projeyi *siz* kurup test ederken onay bildirimi **sizin** QuPath'inizde çıkar.
-> **Tamam**'a basarsanız `consented:true` yazılır ve korunur. Bu yüzden bilinçli karar verin: (B) için
+> **Tamam**'a basarsanız `consented:true` yazılır ve korunur. Bu nedenle bilinçli karar verin: (B) için
 > zip'lemeden **önce** bildirimi **İptal** edin (veya `"consented": false` yapın); (A) için `true`
 > bırakmak bilinçlidir. Yanlış değeri gönderirseniz ya herkes bildirimsiz kaydedilir (B istenmişse) ya
 > da istemediğiniz halde herkese sorulur (A istenmişse).
 
-> **Bu bir etik/etik-kurul kararıdır.** Eksik-açıklama + sonradan bilgilendirme tasarımı kurulunuzca
+> **Bu, bir etik kurul kararıdır.** Eksik açıklama + sonradan bilgilendirme tasarımı etik kurulunuzca
 > onaylanmalıdır. Bu kılavuz standart yöntemi anlatır; seçiminizi dayatmaz.
 
 ### Veriyi geri alma ve çözümleme
