@@ -127,3 +127,18 @@ environment you prefer.
   — it reflects zoom-adjusted attention, not pixel-exact gaze.
 - Scanpath sequence similarity here is a documented Levenshtein/transition approximation, not full
   MultiMatch.
+
+## Audit exported Pathology-CoT case evidence
+
+For a reviewed **Pathology-CoT case folder** containing `conversation.json` and image crops,
+use the separate [offline evidence audit](../docs/cot-evidence-audit.md):
+
+```bash
+python3 tools/audit-cot-evidence.py /path/to/case --out /path/to/new-audit.json
+```
+
+Run that command from the repository root. It checks referenced files, thumbnail-coordinate
+bounds, recording-origin metadata, and SHA-256 fingerprints; an optional prior audit detects
+changed bytes. Case exports have a different contract from the blinded-focus fragments above.
+The audit does not establish diagnostic correctness or faithful model reasoning.
+
