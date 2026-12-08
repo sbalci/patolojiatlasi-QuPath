@@ -10,12 +10,15 @@ import java.util.List;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Polygon;
 
 import qupath.lib.objects.PathObject;
 import qupath.lib.objects.PathObjects;
 import qupath.lib.objects.classes.PathClass;
 import qupath.lib.regions.ImagePlane;
+import qupath.lib.roi.GeometryTools;
 import qupath.lib.roi.ROIs;
 
 class RegionsGeoJsonTest {
@@ -76,6 +79,62 @@ class RegionsGeoJsonTest {
         assertEquals(annotation.getID(), again.annotations().get(0).getID());
         assertFalse(JsonParser.parseString(exported).getAsJsonObject().getAsJsonObject("atlas")
                 .has("mpp"));
+    }
+
+
+    @Test
+    void preservesDirectionalLineCoordinateOrderAcrossExportAndImport() {
+        var gf = new GeometryFactory();
+        var line = gf.createLineString(new Coordinate[] {
+                new Coordinate(90.5, 10.25),
+                new Coordinate(40.75, 50.5),
+                new Coordinate(5.125, 80.875)
+        });
+        PathObject annotation = PathObjects.createAnnotationObject(
+                GeometryTools.geometryToROI(line, ImagePlane.getDefaultPlane()));
+        annotation.setName("Yönlü çizgi | Directional line");
+        Coordinate[] sourceCoordinates = annotation.getROI().getGeometry().getCoordinates();
+
+        String json = RegionsGeoJson.toGeoJson(List.of(annotation), "case/HE", 200, 100, null);
+        JsonObject geometry = JsonParser.parseString(json).getAsJsonObject()
+                .getAsJsonArray("features").get(0).getAsJsonObject()
+                .getAsJsonObject("geometry");
+        assertEquals("LineString", geometry.get("type").getAsString());
+        var coords = geometry.getAsJsonArray("coordinates");
+        assertEquals(sourceCoordinates.length, coords.size());
+        for (int i = 0; i < sourceCoordinates.length; i++) {
+            assertEquals(sourceCoordinates[i].x,
+                    coords.get(i).getAsJsonArray().get(0).getAsDouble(), 1e-12);
+            assertEquals(sourceCoordinates[i].y,
+                    coords.get(i).getAsJsonArray().get(1).getAsDouble(), 1e-12);
+        }
+
+        RegionsExport.Parsed restored = RegionsGeoJson.fromGeoJson(json, null);
+        Coordinate[] restoredCoordinates = restored.annotations().get(0).getROI()
+                .getGeometry().getCoordinates();
+        assertEquals(sourceCoordinates.length, restoredCoordinates.length);
+        for (int i = 0; i < sourceCoordinates.length; i++) {
+            assertEquals(sourceCoordinates[i].x, restoredCoordinates[i].x, 1e-12);
+            assertEquals(sourceCoordinates[i].y, restoredCoordinates[i].y, 1e-12);
+        }
+    }
+
+    @Test
+    void preservesPointCoordinatesWithoutAreaNormalization() {
+        var gf = new GeometryFactory();
+        var point = gf.createPoint(new Coordinate(17.375, 29.625));
+        PathObject annotation = PathObjects.createAnnotationObject(
+                GeometryTools.geometryToROI(point, ImagePlane.getDefaultPlane()));
+        Coordinate sourceCoordinate = annotation.getROI().getGeometry().getCoordinate();
+
+        String json = RegionsGeoJson.toGeoJson(List.of(annotation), "case/HE", 100, 100, null);
+        JsonObject geometry = JsonParser.parseString(json).getAsJsonObject()
+                .getAsJsonArray("features").get(0).getAsJsonObject()
+                .getAsJsonObject("geometry");
+        assertEquals(sourceCoordinate.x,
+                geometry.getAsJsonArray("coordinates").get(0).getAsDouble(), 1e-12);
+        assertEquals(sourceCoordinate.y,
+                geometry.getAsJsonArray("coordinates").get(1).getAsDouble(), 1e-12);
     }
 
     @Test
