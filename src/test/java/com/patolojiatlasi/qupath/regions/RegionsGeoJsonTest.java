@@ -10,16 +10,15 @@ import java.util.List;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Polygon;
 
+import qupath.lib.geom.Point2;
 import qupath.lib.objects.PathObject;
 import qupath.lib.objects.PathObjects;
 import qupath.lib.objects.classes.PathClass;
 import qupath.lib.regions.ImagePlane;
-import qupath.lib.roi.GeometryTools;
 import qupath.lib.roi.ROIs;
+import qupath.lib.roi.interfaces.ROI;
 
 class RegionsGeoJsonTest {
 
@@ -81,60 +80,77 @@ class RegionsGeoJsonTest {
                 .has("mpp"));
     }
 
-
     @Test
-    void preservesDirectionalLineCoordinateOrderAcrossExportAndImport() {
-        var gf = new GeometryFactory();
-        var line = gf.createLineString(new Coordinate[] {
-                new Coordinate(90.5, 10.25),
-                new Coordinate(40.75, 50.5),
-                new Coordinate(5.125, 80.875)
-        });
-        PathObject annotation = PathObjects.createAnnotationObject(
-                GeometryTools.geometryToROI(line, ImagePlane.getDefaultPlane()));
-        annotation.setName("Yönlü çizgi | Directional line");
-        Coordinate[] sourceCoordinates = annotation.getROI().getGeometry().getCoordinates();
+    void preservesAuthoredCoordinatesAndPlanesBeforeAnyJtsNormalization() {
+        var points = List.of(new Point2(90.5, 10.25), new Point2(40.75, 50.5),
+                new Point2(5.125, 80.875));
+        var plane = ImagePlane.getPlaneWithChannel(1, 2, 3);
+        assertOrdered("LineString", points, ROIs.createPolylineROI(points, plane));
+        assertOrdered("LineString", List.of(points.getFirst(), points.getLast()),
+                ROIs.createLineROI(90.5, 10.25, 5.125, 80.875, plane));
+        assertOrdered("MultiPoint", points, ROIs.createPointsROI(points, plane));
+        assertOrdered("Point", List.of(points.getLast()), ROIs.createPointsROI(5.125, 80.875, plane));
+    }
 
+    private void assertOrdered(String type, List<Point2> expected, ROI source) {
+        PathObject annotation = PathObjects.createAnnotationObject(source);
         String json = RegionsGeoJson.toGeoJson(List.of(annotation), "case/HE", 200, 100, null);
         JsonObject geometry = JsonParser.parseString(json).getAsJsonObject()
-                .getAsJsonArray("features").get(0).getAsJsonObject()
-                .getAsJsonObject("geometry");
-        assertEquals("LineString", geometry.get("type").getAsString());
-        var coords = geometry.getAsJsonArray("coordinates");
-        assertEquals(sourceCoordinates.length, coords.size());
-        for (int i = 0; i < sourceCoordinates.length; i++) {
-            assertEquals(sourceCoordinates[i].x,
-                    coords.get(i).getAsJsonArray().get(0).getAsDouble(), 1e-12);
-            assertEquals(sourceCoordinates[i].y,
-                    coords.get(i).getAsJsonArray().get(1).getAsDouble(), 1e-12);
-        }
+                .getAsJsonArray("features").get(0).getAsJsonObject().getAsJsonObject("geometry");
+        assertEquals(type, geometry.get("type").getAsString());
+        var plane = geometry.getAsJsonObject("plane");
+        assertEquals(1, plane.get("c").getAsInt());
+        assertEquals(2, plane.get("z").getAsInt());
+        assertEquals(3, plane.get("t").getAsInt());
 
-        RegionsExport.Parsed restored = RegionsGeoJson.fromGeoJson(json, null);
-        Coordinate[] restoredCoordinates = restored.annotations().get(0).getROI()
-                .getGeometry().getCoordinates();
-        assertEquals(sourceCoordinates.length, restoredCoordinates.length);
-        for (int i = 0; i < sourceCoordinates.length; i++) {
-            assertEquals(sourceCoordinates[i].x, restoredCoordinates[i].x, 1e-12);
-            assertEquals(sourceCoordinates[i].y, restoredCoordinates[i].y, 1e-12);
+        ROI restored = RegionsGeoJson.fromGeoJson(json, ImagePlane.getDefaultPlane())
+                .annotations().getFirst().getROI();
+        assertEquals(source.getImagePlane(), restored.getImagePlane());
+        var coords = geometry.getAsJsonArray("coordinates");
+        var vertices = restored.getAllPoints();
+        assertEquals(expected.size(), vertices.size());
+        assertEquals("Point".equals(type) ? 2 : expected.size(), coords.size());
+        for (int i = 0; i < expected.size(); i++) {
+            var pair = "Point".equals(type) ? coords : coords.get(i).getAsJsonArray();
+            assertEquals(expected.get(i).getX(), pair.get(0).getAsDouble(), 1e-12);
+            assertEquals(expected.get(i).getY(), pair.get(1).getAsDouble(), 1e-12);
+            assertEquals(expected.get(i).getX(), vertices.get(i).getX(), 1e-12);
+            assertEquals(expected.get(i).getY(), vertices.get(i).getY(), 1e-12);
         }
     }
 
     @Test
-    void preservesPointCoordinatesWithoutAreaNormalization() {
-        var gf = new GeometryFactory();
-        var point = gf.createPoint(new Coordinate(17.375, 29.625));
-        PathObject annotation = PathObjects.createAnnotationObject(
-                GeometryTools.geometryToROI(point, ImagePlane.getDefaultPlane()));
-        Coordinate sourceCoordinate = annotation.getROI().getGeometry().getCoordinate();
+    void retainsSeparateLinePartsAndPlanesOnComplexGeometry() {
+        String json = """
+                {"type":"FeatureCollection","features":[{"type":"Feature",
+                "geometry":{"type":"MultiLineString","plane":{"c":1,"z":2,"t":3},
+                "coordinates":[[[90,10],[40,50]],[[25,56],[5,80]]]}},
+                {"type":"Feature","geometry":{"type":"Polygon","plane":{"c":2,"z":4,"t":1},
+                "coordinates":[[[1,1],[11,1],[11,11],[1,1]]]}}]}
+                """;
+        var parsed = RegionsGeoJson.fromGeoJson(json, null);
+        String exported = RegionsGeoJson.toGeoJson(parsed.annotations(), "case/HE", 200, 100, null);
+        var again = RegionsGeoJson.fromGeoJson(exported, null).annotations();
+        var lines = again.getFirst().getROI();
+        assertEquals(2, lines.getGeometry().getNumGeometries());
+        assertEquals(2, lines.getGeometry().getGeometryN(0).getNumPoints());
+        assertEquals(2, lines.getGeometry().getGeometryN(1).getNumPoints());
+        assertEquals(ImagePlane.getPlaneWithChannel(1, 2, 3), lines.getImagePlane());
+        assertEquals(ImagePlane.getPlaneWithChannel(2, 4, 1), again.getLast().getROI().getImagePlane());
+    }
 
-        String json = RegionsGeoJson.toGeoJson(List.of(annotation), "case/HE", 100, 100, null);
-        JsonObject geometry = JsonParser.parseString(json).getAsJsonObject()
-                .getAsJsonArray("features").get(0).getAsJsonObject()
-                .getAsJsonObject("geometry");
-        assertEquals(sourceCoordinate.x,
-                geometry.getAsJsonArray("coordinates").get(0).getAsDouble(), 1e-12);
-        assertEquals(sourceCoordinate.y,
-                geometry.getAsJsonArray("coordinates").get(1).getAsDouble(), 1e-12);
+    @Test
+    void acceptsThirdPartyCoordinatesButRejectsMalformedOrderedShapes() {
+        String template = """
+                {"type":"FeatureCollection","features":[{"type":"Feature",
+                "geometry":{"type":"%s","coordinates":%s}}]}
+                """;
+        var fallback = ImagePlane.getPlane(1, 4);
+        var parsed = RegionsGeoJson.fromGeoJson(template.formatted("Point", "[4,8]"), fallback);
+        assertEquals(fallback, parsed.annotations().getFirst().getROI().getImagePlane());
+        for (String invalid : List.of("[[4,8]]", "[[4,8],[0]]", "[[4,8],[1e309,0]]", "[[4,8],[null,0]]"))
+            assertThrows(IllegalArgumentException.class, () -> RegionsGeoJson.fromGeoJson(
+                    template.formatted("LineString", invalid), null));
     }
 
     @Test
