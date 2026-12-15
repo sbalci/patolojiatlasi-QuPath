@@ -2,9 +2,17 @@
 
 *Türkçe sürüm: [SHARING.tr.md](SHARING.tr.md).*
 
-How to hand out a **QuPath blinded-research project** (silent, anonymized focus recording) to
-participating researchers and get their data back — for spatial · temporal · directional viewing
-research. Two parts: a **researcher quick guide** (give this to whoever opens the project) and a
+A guide for **study coordinators and participating researchers** who use the
+`qupath-extension-atlas` QuPath extension to run **blinded slide-viewing studies** on
+digital pathology whole-slide images: it explains how to hand out a **QuPath blinded-research
+project** (silent, anonymized focus recording) and get the data back — for spatial · temporal ·
+directional viewing research (eye-tracking-style analysis without an eye tracker).
+
+**Quick start:** researchers → [section 1](#1-install-qupath--the-extension--before-opening-the-project),
+then open the project and read slides normally, then email back the one `atlas-focus_*.zip`.
+Coordinators → [Package to send](#package-to-send), then [consent model](#consent-model--and-the-observer-effect-tradeoff-read-this).
+
+Two parts: a **researcher quick guide** (give this to whoever opens the project) and a
 **coordinator guide** (for whoever prepares and sends it).
 
 > **Short answer to "is QuPath enough, or do they need the extension?"** — **Both.** Plain QuPath

@@ -1,0 +1,40 @@
+name: CoT evidence audit
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'tools/audit-cot-evidence.py'
+      - 'tools/tests/test_audit_cot_evidence.py'
+      - 'docs/cot-evidence-audit.md'
+      - '.github/workflows/cot-evidence-audit.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'tools/audit-cot-evidence.py'
+      - 'tools/tests/test_audit_cot_evidence.py'
+      - 'docs/cot-evidence-audit.md'
+      - '.github/workflows/cot-evidence-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.11'
+          - os: windows-latest
+            python: '3.13'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check exported evidence contract with synthetic cases
+        run: python -m unittest discover -s tools/tests -p "test_audit_cot_evidence.py" -v

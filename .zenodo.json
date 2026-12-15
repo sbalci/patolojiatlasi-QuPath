@@ -20,7 +20,12 @@
     "Deep Zoom",
     "DZI",
     "image streaming",
-    "pathology education"
+    "pathology education",
+    "QuPath extension",
+    "histopathology",
+    "histopathology atlas",
+    "digital pathology teaching",
+    "medical education"
   ],
   "communities": [
     {"identifier": "qupath"}

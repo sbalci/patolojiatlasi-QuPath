@@ -39,10 +39,12 @@ import com.patolojiatlasi.qupath.dzi.DziImageServer;
 /**
  * Set the pixel size (µm/px) of the image that is currently open.
  *
- * <p><b>Why this exists.</b> Atlas slides are served as Deep Zoom (DZI) pyramids, and
- * {@code vips dzsave} does not carry microns-per-pixel through, so a slide opens
- * <b>uncalibrated</b> unless a value is supplied via the catalogue ({@code "mpp"} /
- * {@code "defaultMpp"}) or a {@code ?mpp=} query on the URL. On an uncalibrated image QuPath's
+ * <p><b>Why this exists.</b> Atlas slides are served as Deep Zoom (DZI) pyramids. The {@code .dzi}
+ * descriptor carries no microns-per-pixel, but {@code DziImageServer} reads the
+ * {@code vips-properties.xml} sidecar written beside the tiles, so most slides now open
+ * calibrated. A slide opens <b>uncalibrated</b> only when that sidecar is absent or implausible
+ * and no value is supplied via the catalogue ({@code "mpp"} / {@code "defaultMpp"}) or a
+ * {@code ?mpp=} query on the URL. On an uncalibrated image QuPath's
  * {@code PixelCalibration} keeps its default of {@code 1} with unit {@code "px"} — so
  * {@code hasPixelSizeMicrons()} is {@code false}, but {@code getAveragedPixelSize()} still returns
  * {@code 1.0}.
@@ -55,7 +57,7 @@ import com.patolojiatlasi.qupath.dzi.DziImageServer;
  * {@code NaN}. Because downstream tools fail in different ways for the same missing value, the
  * calibration is best fixed once, here, on the open image.
  *
- * <p>Nothing is applied automatically: the atlas never imposes a pixel size it has not been given,
+ * <p>Nothing is guessed: the atlas never imposes a pixel size that no source has supplied,
  * because a wrong calibration is worse than none.
  *
  * <p>The calculator mirrors {@code docs/pixel-size-mpp.md} exactly:
