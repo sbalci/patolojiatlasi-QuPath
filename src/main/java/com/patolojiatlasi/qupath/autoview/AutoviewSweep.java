@@ -1,10 +1,6 @@
 package com.patolojiatlasi.qupath.autoview;
 
-import java.awt.Shape;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,11 +21,10 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 
 import qupath.lib.gui.QuPathGUI;
-import qupath.lib.gui.images.stores.DefaultImageRegionStore;
-import qupath.lib.gui.images.stores.ImageRegionStoreHelpers;
 import qupath.lib.gui.viewer.QuPathViewer;
 import qupath.lib.images.ImageData;
 import qupath.lib.images.servers.ImageServer;
+import qupath.lib.images.servers.ServerTools;
 import qupath.lib.objects.PathObject;
 import qupath.lib.regions.ImageRegion;
 import qupath.lib.regions.RegionRequest;
@@ -59,8 +54,8 @@ final class AutoviewSweep {
     /**
      * How far ahead of the current position tile readiness is probed, in seconds of travel.
      * <p>
-     * <b>This must stay small.</b> {@link ImageRegionStoreHelpers#getTilesToRequest} only computes
-     * which tiles a region needs — it does not enqueue them. Only the viewer's own paint enqueues
+     * <b>This must stay small.</b> {@link qupath.lib.images.servers.TileRequestManager#getTileRequests}
+     * only computes which tiles a region needs — it does not enqueue them. Only the viewer's own paint enqueues
      * tiles, and only for what is actually on screen. So a lookahead band beyond the viewport edge
      * would never be requested, never be cached, and its readiness would be pinned at zero: the
      * sweep would hold, the band would never come on screen, and the hold would never lift. A
@@ -115,6 +110,7 @@ final class AutoviewSweep {
     private QuPathViewer pinnedViewer;
     private ImageData<BufferedImage> pinnedImageData;
     private ImageServer<BufferedImage> pinnedServer;
+    private TileLookup tileLookup;
     private double pinnedDownsample;
     private double fovW;
     private double fovH;
@@ -148,10 +144,6 @@ final class AutoviewSweep {
     private long probeLogTicks;
 
     private FocusHeatmap.Suppression suppression;
-
-    // Reused across frames: avoids an allocation per frame at 60 Hz, and sidesteps any question of
-    // whether getTilesToRequest tolerates a null list.
-    private final List<RegionRequest> probeScratch = new ArrayList<>();
 
     private final ChangeListener<QuPathViewer> viewerListener = (obs, was, now) -> {
         if (running && now != pinnedViewer)
@@ -224,6 +216,9 @@ final class AutoviewSweep {
             this.pinnedViewer = v;
             this.pinnedImageData = id;
             this.pinnedServer = server;
+            this.tileLookup = bindTileLookup(qupath, server);
+            this.lastProbeReady = -1;
+            this.lastProbeTotal = -1;
             this.pinnedDownsample = ds;
             this.fovW = fw;
             this.fovH = fh;
@@ -353,6 +348,7 @@ final class AutoviewSweep {
         pinnedViewer = null;
         pinnedImageData = null;
         pinnedServer = null;
+        tileLookup = null;
         cursor = null;
         pendingMask = null;
         maskToken++;   // invalidates any in-flight mask build
@@ -496,10 +492,13 @@ final class AutoviewSweep {
     /**
      * Fraction of the tiles covering the view centred at {@code (cx, cy)} that are already cached.
      * <p>
-     * Uses {@link ImageRegionStoreHelpers#getTilesToRequest} rather than building a
-     * {@link RegionRequest} by hand: that is the painting path's own request builder, so its
-     * requests are exactly the keys the store caches under. A hand-built request would not guarantee
-     * that parity and would silently read as "nothing cached".
+     * The tile set comes from {@link qupath.lib.images.servers.TileRequestManager}, which is present
+     * in QuPath 0.6, 0.7 and the 0.8 development API. Cache lookup is bridged reflectively because
+     * QuPath 0.8 moved the region-store classes and replaced
+     * {@code getCachedTile(server, request)} with {@code getCache().getIfPresent(request)}.
+     * Reflection here is intentional: compiling a direct call to
+     * {@code QuPathGUI.getImageRegionStore()} would bake the old return-type package into the JVM
+     * method descriptor and fail linkage after the 0.8 package move.
      *
      * @return 0..1, or 1.0 if readiness cannot be determined -- a failed probe must never wedge the
      *         sweep, so this fails open
@@ -507,14 +506,21 @@ final class AutoviewSweep {
     private double readyFraction(double cx, double cy) {
         try {
             ImageServer<BufferedImage> server = pinnedServer;
-            DefaultImageRegionStore store = qupath.getImageRegionStore();
-            if (server == null || store == null)
+            if (server == null || tileLookup == null)
                 return 1.0;
 
-            probeScratch.clear();
-            Shape shape = new Rectangle2D.Double(cx - fovW / 2, cy - fovH / 2, fovW, fovH);
-            List<RegionRequest> requests = ImageRegionStoreHelpers.getTilesToRequest(
-                    server, shape, pinnedDownsample, zPos, tPos, probeScratch);
+            RegionRequest probe = createProbeRequest(
+                    server.getPath(), server.getWidth(), server.getHeight(),
+                    server.nZSlices(), server.nTimepoints(),
+                    ServerTools.getPreferredDownsampleFactor(server, pinnedDownsample),
+                    cx, cy, fovW, fovH, zPos, tPos);
+            if (probe == null) {
+                lastProbeReady = 0;
+                lastProbeTotal = 0;
+                return 1.0;
+            }
+
+            var requests = server.getTileRequestManager().getTileRequests(probe);
             if (requests == null || requests.isEmpty()) {
                 lastProbeReady = 0;
                 lastProbeTotal = 0;   // 0/0 in the trace means "no tiles asked for"
@@ -522,18 +528,77 @@ final class AutoviewSweep {
             }
 
             int ready = 0;
-            for (RegionRequest request : requests) {
-                if (store.getCachedTile(server, request) != null)
+            for (var tile : requests) {
+                if (tileLookup.cached(tile.getRegionRequest()) != null)
                     ready++;
             }
             lastProbeReady = ready;
             lastProbeTotal = requests.size();
             return (double) ready / requests.size();
-        } catch (Exception e) {
+        } catch (ReflectiveOperationException | LinkageError e) {
+            logger.trace("Autoview readiness API bridge unavailable: {}", e.getMessage());
+            tileLookup = null;   // avoid repeating a broken invocation every render pulse
+            lastProbeReady = -1;
+            lastProbeTotal = -1;
+            return 1.0;
+        } catch (RuntimeException e) {
             logger.trace("Autoview readiness probe failed: {}", e.getMessage());
             lastProbeReady = -1;
             lastProbeTotal = -1;
             return 1.0;
+        }
+    }
+
+    /**
+     * Build a probe request entirely inside the image. QuPath 0.8 rejects out-of-bounds
+     * {@code readRegion} requests; keeping the readiness request valid also makes the tile manager
+     * behavior deterministic at slide edges on all supported versions.
+     */
+    static RegionRequest createProbeRequest(String path, int serverWidth, int serverHeight,
+            int nZSlices, int nTimepoints, double downsample,
+            double cx, double cy, double width, double height, int z, int t) {
+        if (path == null || serverWidth <= 0 || serverHeight <= 0 ||
+                !Double.isFinite(cx) || !Double.isFinite(cy) ||
+                !Double.isFinite(width) || !Double.isFinite(height) ||
+                width <= 0 || height <= 0 || !Double.isFinite(downsample) || downsample <= 0 ||
+                z < 0 || z >= nZSlices || t < 0 || t >= nTimepoints)
+            return null;
+
+        int x0 = Math.max(0, (int)Math.floor(cx - width / 2.0));
+        int y0 = Math.max(0, (int)Math.floor(cy - height / 2.0));
+        int x1 = Math.min(serverWidth, (int)Math.ceil(cx + width / 2.0));
+        int y1 = Math.min(serverHeight, (int)Math.ceil(cy + height / 2.0));
+        if (x1 <= x0 || y1 <= y0)
+            return null;
+
+        return RegionRequest.createInstance(path, downsample, x0, y0, x1 - x0, y1 - y0, z, t);
+    }
+
+    @FunctionalInterface
+    interface TileLookup {
+        BufferedImage cached(RegionRequest request) throws ReflectiveOperationException;
+    }
+
+    /** Resolve once per sweep, off the frame path. A missing API disables only pacing. */
+    static TileLookup bindTileLookup(Object gui, ImageServer<BufferedImage> server) {
+        try {
+            Object store = gui.getClass().getMethod("getImageRegionStore").invoke(gui);
+            if (store == null)
+                return null;
+            try {
+                var legacy = store.getClass().getMethod(
+                        "getCachedTile", ImageServer.class, RegionRequest.class);
+                return request -> (BufferedImage) legacy.invoke(store, server, request);
+            } catch (NoSuchMethodException modernStore) {
+                Object cache = store.getClass().getMethod("getCache").invoke(store);
+                if (cache == null)
+                    return null;
+                var lookup = cache.getClass().getMethod("getIfPresent", RegionRequest.class);
+                return request -> (BufferedImage) lookup.invoke(cache, request);
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            logger.trace("Autoview readiness API bridge unavailable: {}", e.getMessage());
+            return null;
         }
     }
 

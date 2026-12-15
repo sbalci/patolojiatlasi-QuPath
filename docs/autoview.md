@@ -79,18 +79,16 @@ Each frame, before moving, the sweep asks: *how much of the view I am about to b
 arrived?*
 
 ```java
-List<RegionRequest> reqs = ImageRegionStoreHelpers.getTilesToRequest(
-        server, viewRect, downsample, z, t, reusableList);
+var requests = server.getTileRequestManager().getTileRequests(probe);
 int ready = 0;
-for (RegionRequest r : reqs)
-    if (store.getCachedTile(server, r) != null) ready++;
+for (var tile : requests)
+    if (tileLookup.cached(tile.getRegionRequest()) != null) ready++;
 ```
 
-`getTilesToRequest` is the **painting path's own request builder** — it runs the same
-`ServerTools.getPreferredDownsampleFactor` → `TileRequestManager.getTileRequests` chain the painter
-does. That matters: its `RegionRequest`s are exactly the keys `DefaultImageRegionStore` caches
-under. A hand-built `RegionRequest` would not guarantee that parity and would read as "nothing
-cached" forever.
+The probe uses the viewer's z and time indices and the preferred pyramid downsample from
+`ServerTools.getPreferredDownsampleFactor`. The tile manager supplies the exact
+`RegionRequest` keys used for the individual tiles. The viewport itself usually spans
+multiple tiles, so looking up the whole viewport as one cache key could miss every frame.
 
 That fraction goes through `AutoviewPacing`, which ramps rather than switches:
 
@@ -103,16 +101,19 @@ The slew limit is the whole reason it reads as a glide. A binary glide/hold woul
 tile boundary. A cache miss eases the sweep down over about a third of a second; tiles arriving ease
 it back up.
 
-A `NaN` ready fraction — which is what a failed probe produces — targets **full speed**. The probe
-failing must never be able to wedge the sweep.
+If a readiness probe fails, the sweep targets **full speed** so a broken probe cannot stall it.
 
 ### Why the lookahead must stay sub-frame
 
 `LOOKAHEAD_SEC = 0.15` — about 2–5 % of a field. **It must stay small, and this is not a tuning
 preference.**
 
-`getTilesToRequest` is pure computation: it works out which tiles a region needs, it does **not**
-enqueue them. Only the viewer's own paint enqueues tiles, and only for what is actually on screen.
+`ImageServer.getTileRequestManager().getTileRequests(probeRequest)` is pure computation: it
+works out which tiles a region needs, it does **not** enqueue them. Only the viewer's own paint
+enqueues tiles, and only for what is actually on screen. The probe request is clipped to the image
+bounds before it reaches the tile manager, so slide-edge fields remain valid under QuPath 0.8's
+stricter region checks.
+
 So a lookahead band reaching past the viewport edge is never requested, never cached, and its
 readiness is pinned at zero — the sweep holds, the band never comes on screen, and the hold never
 lifts. A large lookahead does not make the sweep smoother; it deadlocks it.
@@ -120,6 +121,27 @@ lifts. A large lookahead does not make the sweep smoother; it deadlocks it.
 A sub-frame lookahead keeps the early warning while staying inside the region the viewer has already
 asked for, so the worst case is bounded and self-recovering. **`LOOKAHEAD_SEC = 0.0`** degenerates to
 "probe the current viewport" and is the always-safe fallback.
+
+### QuPath 0.6/0.7 ↔ 0.8 cache compatibility
+
+The tile-manager API is shared by QuPath 0.6, 0.7 and the 0.8 development line, but the viewer cache
+API is not. In 0.6/0.7 the GUI region store lives under
+`qupath.lib.gui.images.stores` and exposes `getCachedTile(server, request)`; in 0.8 the store moved
+to `qupath.lib.images.stores` and cache lookup is `getCache().getIfPresent(request)`.
+
+`AutoviewSweep` resolves the store and lookup method once at the start of each sweep. Reflection
+keeps the old return type of `QuPathGUI.getImageRegionStore()` out of the compiled call site.
+Each frame uses the bound method to check for cached tiles without requesting missing tiles.
+If the bridge is unavailable the sweep continues at normal speed. Stopping the sweep releases
+the store and a new sweep resolves the current viewer cache again.
+
+The DZI reader uses the JDK XML parser for descriptors and calibration sidecars. Older XML
+providers bundled with other libraries can reject the parser's external-access restrictions
+before the viewer receives a tile.
+
+The loopback HTTP test exercises a sparse tile (404), a service error (503) and a successful
+subsequent read. The DZI reader treats a sparse tile as white and propagates service errors
+and corrupt bytes. It caches only the successful decode.
 
 ### The stall watchdog
 

@@ -323,7 +323,9 @@ public class DziImageServer extends AbstractTileableImageServer {
     }
 
     private static Document parseXml(byte[] xml) throws Exception {
-        var factory = DocumentBuilderFactory.newInstance();
+        // QuPath distributions can also include an older XML provider that rejects
+        // ACCESS_EXTERNAL_DTD. Use the JDK parser and retain all XML restrictions.
+        var factory = DocumentBuilderFactory.newDefaultInstance();
         factory.setNamespaceAware(false);
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
