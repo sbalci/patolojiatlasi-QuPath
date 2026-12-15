@@ -247,7 +247,7 @@ public final class AutoviewControl {
 
     /**
      * Speed reads in fields of view per second, shown inverted as seconds per field — which is how a
-     * reader thinks about screening. Deliberately not µm/s: atlas slides open uncalibrated, so a
+     * reader thinks about screening. Deliberately not µm/s: some slides open uncalibrated (no pixel size in the pyramid), so a
      * physical unit here would be a fabrication.
      */
     private static String speedText(double fovPerSec) {
