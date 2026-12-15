@@ -24,6 +24,7 @@ import qupath.lib.gui.QuPathGUI;
 import qupath.lib.gui.viewer.QuPathViewer;
 import qupath.lib.images.ImageData;
 import qupath.lib.images.servers.ImageServer;
+import qupath.lib.images.servers.ServerTools;
 import qupath.lib.objects.PathObject;
 import qupath.lib.regions.ImageRegion;
 import qupath.lib.regions.RegionRequest;
@@ -109,6 +110,7 @@ final class AutoviewSweep {
     private QuPathViewer pinnedViewer;
     private ImageData<BufferedImage> pinnedImageData;
     private ImageServer<BufferedImage> pinnedServer;
+    private TileLookup tileLookup;
     private double pinnedDownsample;
     private double fovW;
     private double fovH;
@@ -214,6 +216,9 @@ final class AutoviewSweep {
             this.pinnedViewer = v;
             this.pinnedImageData = id;
             this.pinnedServer = server;
+            this.tileLookup = bindTileLookup(qupath, server);
+            this.lastProbeReady = -1;
+            this.lastProbeTotal = -1;
             this.pinnedDownsample = ds;
             this.fovW = fw;
             this.fovH = fh;
@@ -343,6 +348,7 @@ final class AutoviewSweep {
         pinnedViewer = null;
         pinnedImageData = null;
         pinnedServer = null;
+        tileLookup = null;
         cursor = null;
         pendingMask = null;
         maskToken++;   // invalidates any in-flight mask build
@@ -500,16 +506,13 @@ final class AutoviewSweep {
     private double readyFraction(double cx, double cy) {
         try {
             ImageServer<BufferedImage> server = pinnedServer;
-            if (server == null)
-                return 1.0;
-
-            Object store = qupath.getClass().getMethod("getImageRegionStore").invoke(qupath);
-            if (store == null)
+            if (server == null || tileLookup == null)
                 return 1.0;
 
             RegionRequest probe = createProbeRequest(
                     server.getPath(), server.getWidth(), server.getHeight(),
-                    server.nZSlices(), server.nTimepoints(), pinnedDownsample,
+                    server.nZSlices(), server.nTimepoints(),
+                    ServerTools.getPreferredDownsampleFactor(server, pinnedDownsample),
                     cx, cy, fovW, fovH, zPos, tPos);
             if (probe == null) {
                 lastProbeReady = 0;
@@ -526,7 +529,7 @@ final class AutoviewSweep {
 
             int ready = 0;
             for (var tile : requests) {
-                if (cachedTileCompat(store, server, tile.getRegionRequest()) != null)
+                if (tileLookup.cached(tile.getRegionRequest()) != null)
                     ready++;
             }
             lastProbeReady = ready;
@@ -534,6 +537,7 @@ final class AutoviewSweep {
             return (double) ready / requests.size();
         } catch (ReflectiveOperationException | LinkageError e) {
             logger.trace("Autoview readiness API bridge unavailable: {}", e.getMessage());
+            tileLookup = null;   // avoid repeating a broken invocation every render pulse
             lastProbeReady = -1;
             lastProbeTotal = -1;
             return 1.0;
@@ -554,6 +558,8 @@ final class AutoviewSweep {
             int nZSlices, int nTimepoints, double downsample,
             double cx, double cy, double width, double height, int z, int t) {
         if (path == null || serverWidth <= 0 || serverHeight <= 0 ||
+                !Double.isFinite(cx) || !Double.isFinite(cy) ||
+                !Double.isFinite(width) || !Double.isFinite(height) ||
                 width <= 0 || height <= 0 || !Double.isFinite(downsample) || downsample <= 0 ||
                 z < 0 || z >= nZSlices || t < 0 || t >= nTimepoints)
             return null;
@@ -568,24 +574,31 @@ final class AutoviewSweep {
         return RegionRequest.createInstance(path, downsample, x0, y0, x1 - x0, y1 - y0, z, t);
     }
 
-    /**
-     * Read only from the viewer cache without requesting a missing tile.
-     * <p>
-     * QuPath 0.6/0.7 expose {@code getCachedTile(ImageServer, RegionRequest)} on the region store;
-     * 0.8 exposes the underlying cache and {@code getIfPresent(RegionRequest)} instead.
-     */
-    static BufferedImage cachedTileCompat(Object store, ImageServer<BufferedImage> server,
-            RegionRequest request) throws ReflectiveOperationException {
+    @FunctionalInterface
+    interface TileLookup {
+        BufferedImage cached(RegionRequest request) throws ReflectiveOperationException;
+    }
+
+    /** Resolve once per sweep, off the frame path. A missing API disables only pacing. */
+    static TileLookup bindTileLookup(Object gui, ImageServer<BufferedImage> server) {
         try {
-            var oldMethod = store.getClass().getMethod(
-                    "getCachedTile", ImageServer.class, RegionRequest.class);
-            return (BufferedImage)oldMethod.invoke(store, server, request);
-        } catch (NoSuchMethodException oldApiAbsent) {
-            Object cache = store.getClass().getMethod("getCache").invoke(store);
-            if (cache == null)
+            Object store = gui.getClass().getMethod("getImageRegionStore").invoke(gui);
+            if (store == null)
                 return null;
-            var newMethod = cache.getClass().getMethod("getIfPresent", RegionRequest.class);
-            return (BufferedImage)newMethod.invoke(cache, request);
+            try {
+                var legacy = store.getClass().getMethod(
+                        "getCachedTile", ImageServer.class, RegionRequest.class);
+                return request -> (BufferedImage) legacy.invoke(store, server, request);
+            } catch (NoSuchMethodException modernStore) {
+                Object cache = store.getClass().getMethod("getCache").invoke(store);
+                if (cache == null)
+                    return null;
+                var lookup = cache.getClass().getMethod("getIfPresent", RegionRequest.class);
+                return request -> (BufferedImage) lookup.invoke(cache, request);
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            logger.trace("Autoview readiness API bridge unavailable: {}", e.getMessage());
+            return null;
         }
     }
 
