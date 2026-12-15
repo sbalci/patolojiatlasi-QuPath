@@ -48,9 +48,9 @@ Keep the report with the reviewed case. To check a later copy against those obse
 py -3 tools\audit-cot-evidence.py "D:\CoT\case-001" --baseline "D:\CoT\audit-001.json" --out "D:\CoT\audit-002.json"
 ```
 
-Without `--out`, the report goes to standard output. An output path must be new;
-existing reports and source files are never overwritten. Output parent directories
-must already exist. Run the audit after export has finished.
+Without `--out`, the report goes to standard output. Choose a new file in an existing
+directory. In the case folder, the audit reserves all exporter filenames, even when
+an image or sidecar is missing. Run the audit after export has finished.
 
 ## What is checked
 
@@ -59,13 +59,17 @@ The supported contract is the exporter present at
 
 | File or field | Check |
 |---|---|
-| `conversation.json` | Valid JSON; ordered user/assistant content; thumbnail, planned actions, crop turns, and final conclusion match the exporter structure. |
+| `conversation.json` | A nonblank task precedes the thumbnail in the first turn. The plan, crop and explanation pairs, and final conclusion follow in order. Each turn must contain exactly the expected parts. |
 | `thumbnail.jpeg` | Present ordinary file; JPEG frame dimensions and start/end markers can be read. |
 | `box_N.jpeg` / `cyto_box_N.jpeg` | Planned action, ordinal, filename, and image turn correspond; each referenced file exists. Unreferenced crop files are reported as possible stale exports. |
 | `<inspect>` / `<peek>` boxes | Integer `[x0, y0, x1, y1]` bounds lie within the actual thumbnail dimensions. |
 | `README.txt` | Present; fingerprinted as part of the case. The tool does not infer legal permission from its wording. |
-| `provenance.json` | Current `pathology-cot-case-provenance/1` metadata is checked for consistency; absent legacy provenance remains unknown. |
+| `provenance.json` | The audit checks `pathology-cot-case-provenance/1` metadata for consistency. An absent legacy file produces a warning. A file containing JSON `null` is invalid. |
 | Audited file bytes | SHA-256 and byte count are recorded. With `--baseline`, added, missing, or changed files are reported. |
+
+The plan starts with `Planlanan adımlar:` and has one numbered line per crop in
+the exporter's format. A plan with no crops contains only the heading. Explanation
+text and the text between the conclusion tags may be empty.
 
 The report is deterministic for unchanged inputs: it contains no audit time, absolute
 case path, diagnosis, free-text rationale, or full copied metadata. It still describes

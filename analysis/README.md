@@ -141,4 +141,3 @@ Run that command from the repository root. It checks referenced files, thumbnail
 bounds, recording-origin metadata, and SHA-256 fingerprints; an optional prior audit detects
 changed bytes. Case exports have a different contract from the blinded-focus fragments above.
 The audit does not establish diagnostic correctness or faithful model reasoning.
-

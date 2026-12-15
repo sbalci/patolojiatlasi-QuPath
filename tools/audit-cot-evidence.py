@@ -18,10 +18,11 @@ SCHEMA = "pathology-cot-evidence-audit/1"
 PROVENANCE_SCHEMA = "pathology-cot-case-provenance/1"
 CROP_NAME = re.compile(r"(?:cyto_)?box_[1-9][0-9]*\.jpeg\Z")
 IMAGE_NAME = re.compile(r"(?:thumbnail|(?:cyto_)?box_[1-9][0-9]*)\.jpeg\Z")
+PLAN_HEADER = "Planlanan adımlar:"
+COORD = r"(0|[1-9][0-9]{0,9})"
 PLAN_LINE = re.compile(
-    r"^\s*([1-9][0-9]*)\.\s*<(inspect|peek)>\[\s*(-?[0-9]+)\s*,"
-    r"\s*(-?[0-9]+)\s*,\s*(-?[0-9]+)\s*,\s*(-?[0-9]+)\s*\]</\2>"
-    r"\s*\(((?:cyto_)?box_[1-9][0-9]*\.jpeg)\)\s*$", re.MULTILINE
+    r"([1-9][0-9]{0,9})\. <(inspect|peek)>\[" + ",".join([COORD] * 4)
+    + r"\]</\2> \(((?:cyto_)?box_[1-9][0-9]*\.jpeg)\)"
 )
 SOF_MARKERS = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
                0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
@@ -142,7 +143,7 @@ def audit_case(case_dir):
     turns = read_file("conversation.json", parse=True)
     read_file("README.txt")
     provenance = read_file("provenance.json", required=False, parse=True)
-    if provenance is None:
+    if "provenance.json" not in report["files"]:
         issue("warnings", "unknown_origin", "Recording origin is unavailable; do not infer it from transcript roles.")
     elif not isinstance(provenance, dict) or provenance.get("schema") != PROVENANCE_SCHEMA:
         issue("errors", "unsupported_provenance", "Expected pathology-cot-case-provenance/1 metadata.")
@@ -179,6 +180,15 @@ def audit_case(case_dir):
                 or not isinstance(turn.get("content"), list) or not turn["content"]):
             issue("errors", "invalid_turn", "Invalid transcript turn at index " + str(index))
             continue
+        if index == 0:
+            expected_parts = ["text", "image"]
+        elif index % 2 == 0 and index != len(turns) - 1:
+            expected_parts = ["image"]
+        else:
+            expected_parts = ["text"]
+        actual_parts = [part.get("type") if isinstance(part, dict) else None for part in turn["content"]]
+        if actual_parts != expected_parts:
+            issue("errors", "invalid_content", "Unexpected content sequence at turn " + str(index))
         for part in turn["content"]:
             if not isinstance(part, dict):
                 issue("errors", "invalid_content", "Invalid content part at turn " + str(index))
@@ -200,11 +210,16 @@ def audit_case(case_dir):
         return "\n".join(part["text"] for part in parts if isinstance(part, dict)
                          and part.get("type") == "text" and isinstance(part.get("text"), str))
 
-    plan_text = text_at(1)
-    matches = list(PLAN_LINE.finditer(plan_text))
-    if len(matches) != plan_text.count("<inspect>") + plan_text.count("<peek>"):
-        issue("errors", "invalid_action_token", "A planned inspect/peek action has malformed coordinates or filename.")
-    for number, match in enumerate(matches, 1):
+    if not text_at(0).strip():
+        issue("errors", "missing_task", "Expected a nonempty task before the thumbnail.")
+    header, *lines = text_at(1).split("\n")
+    if header != PLAN_HEADER:
+        issue("errors", "invalid_action_token", "Missing or malformed action plan heading.")
+    for number, line in enumerate(lines, 1):
+        match = PLAN_LINE.fullmatch(line)
+        if not match:
+            issue("errors", "invalid_action_token", "Malformed action at step " + str(number))
+            continue
         ordinal, action = int(match[1]), match[2]
         name = match[7]
         expected = ("cyto_box_" if action == "peek" else "box_") + str(number) + ".jpeg"
@@ -217,10 +232,10 @@ def audit_case(case_dir):
     if references != expected_refs:
         issue("errors", "image_plan_mismatch", "Transcript image turns do not match the planned crop sequence exactly.")
     roles = [t.get("role") if isinstance(t, dict) else None for t in turns]
-    expected_roles = ["user", "assistant"] + ["user", "assistant"] * len(matches) + ["assistant"]
+    expected_roles = ["user", "assistant"] + ["user", "assistant"] * len(lines) + ["assistant"]
     if roles != expected_roles or not re.fullmatch(r"<conclusion>.*</conclusion>", text_at(len(turns) - 1), re.DOTALL):
         issue("errors", "turn_order_mismatch", "Turn order or final conclusion does not match PathologyCotExport.")
-    if not matches:
+    if not lines and header == PLAN_HEADER:
         issue("warnings", "no_evidence_crops", "No exportable region crops were recorded.")
 
     image_names = {"thumbnail.jpeg"} | {name for _, name in references}
@@ -280,7 +295,12 @@ def main(argv=None):
             compare_baseline(report, load_json(args.baseline.read_bytes()))
         output = json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         if args.out:
-            # Exclusive creation also refuses to overwrite an exported image or sidecar.
+            # Exclusive creation alone cannot protect missing exporter files.
+            name = args.out.name.rstrip(" .").lower()
+            if (args.out.parent.resolve() == Path(args.case_dir).resolve()
+                    and (name in ("conversation.json", "provenance.json", "readme.txt")
+                         or IMAGE_NAME.fullmatch(name))):
+                raise ValueError("report output cannot use a reserved case filename")
             with args.out.open("x", encoding="utf-8", newline="\n") as stream:
                 stream.write(output)
         else:

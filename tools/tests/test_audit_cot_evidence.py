@@ -101,6 +101,13 @@ class AuditCaseTests(unittest.TestCase):
         self.assertEqual(report["recording_origin"], "unknown")
         self.assertEqual(report["status"], "complete_with_warnings")
 
+    def test_present_null_provenance_is_invalid(self):
+        self.save_json("provenance.json", None)
+        report = audit.audit_case(self.root)
+        self.assertEqual(report["status"], "incomplete")
+        self.assertIn("unsupported_provenance", self.codes(report))
+        self.assertNotIn("unknown_origin", self.codes(report, "warnings"))
+
     def test_explicit_unknown_not_upgraded_by_transcript(self):
         self.provenance = {"schema": audit.PROVENANCE_SCHEMA, "recordingOrigin": "unknown", "anonymized": False}
         self.save_json("provenance.json", self.provenance)
@@ -116,6 +123,28 @@ class AuditCaseTests(unittest.TestCase):
         report = audit.audit_case(self.root)
         self.assertEqual(report["status"], "complete_with_warnings")
         self.assertIn("no_evidence_crops", self.codes(report, "warnings"))
+        self.turns[1]["content"][0]["text"] = "unrecognized plan"
+        self.save_json("conversation.json", self.turns)
+        self.assertIn("invalid_action_token", self.codes(audit.audit_case(self.root)))
+
+    def test_turns_require_the_exported_part_sequence(self):
+        first = self.turns[0]["content"]
+        for index, parts in ((0, first[1:]), (0, first[::-1]), (0, [text_part("  "), first[1]]),
+                             (1, self.turns[1]["content"] + [text_part("")]),
+                             (2, self.turns[2]["content"] + [text_part("extra")]),
+                             (3, [text_part("one"), text_part("two")]),
+                             (6, [text_part("<conclusion>"), text_part("</conclusion>")])):
+            with self.subTest(index=index, parts=parts):
+                turns = copy.deepcopy(self.turns)
+                turns[index]["content"] = parts
+                self.save_json("conversation.json", turns)
+                self.assertEqual(audit.audit_case(self.root)["status"], "incomplete")
+
+    def test_exporter_allows_empty_explanation_and_diagnosis(self):
+        self.turns[3]["content"] = [text_part("")]
+        self.turns[-1]["content"] = [text_part("<conclusion></conclusion>")]
+        self.save_json("conversation.json", self.turns)
+        self.assertEqual(audit.audit_case(self.root)["status"], "complete")
 
     def test_contradictory_provenance_rejected(self):
         self.provenance["cotProvenance"]["recordingMode"] = "blinded"
@@ -175,6 +204,15 @@ class AuditCaseTests(unittest.TestCase):
         self.save_json("conversation.json", self.turns)
         self.assertIn("invalid_action_token", self.codes(audit.audit_case(self.root)))
 
+    def test_heading_and_every_action_line_are_checked(self):
+        plan = self.turns[1]["content"][0]["text"]
+        for invalid in (plan.partition("\n")[2], plan + "\nextra", plan + "\n3. <wrong>",
+                        plan.replace("1. ", "1."), plan.replace("\n2.", "\n\n2.")):
+            with self.subTest(plan=invalid):
+                self.turns[1]["content"][0]["text"] = invalid
+                self.save_json("conversation.json", self.turns)
+                self.assertIn("invalid_action_token", self.codes(audit.audit_case(self.root)))
+
     def test_malformed_json_and_empty_turns_report_errors(self):
         for value in ([], None, {}, [None, None, None]):
             with self.subTest(value=value):
@@ -233,6 +271,16 @@ class AuditCaseTests(unittest.TestCase):
         (self.root / "box_1.jpeg").unlink()
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(audit.main([str(self.root)]), 1)
+
+    def test_output_cannot_impersonate_missing_case_files(self):
+        for name in ("provenance.json", "README.txt", "thumbnail.jpeg", "box_1.jpeg",
+                     "cyto_box_2.jpeg", "conversation.json", "box_99.jpeg", "PROVENANCE.JSON"):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.unlink(missing_ok=True)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(audit.main([str(self.root), "--out", str(path)]), 2)
+                self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":
