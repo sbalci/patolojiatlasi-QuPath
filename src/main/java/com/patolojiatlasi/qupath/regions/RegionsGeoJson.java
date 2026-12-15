@@ -14,14 +14,19 @@ import com.google.gson.JsonParser;
 import com.patolojiatlasi.qupath.quiz.QuizGeometry;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.MultiLineString;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Polygon;
 
+import qupath.lib.geom.Point2;
 import qupath.lib.objects.PathAnnotationObject;
 import qupath.lib.objects.PathObject;
 import qupath.lib.objects.PathObjects;
 import qupath.lib.objects.classes.PathClass;
 import qupath.lib.regions.ImagePlane;
+import qupath.lib.roi.LineROI;
+import qupath.lib.roi.PolylineROI;
+import qupath.lib.roi.ROIs;
 import qupath.lib.roi.interfaces.ROI;
 
 /**
@@ -184,7 +189,7 @@ public final class RegionsGeoJson {
                 throw new IllegalArgumentException("A feature has no geometry");
             ROI roi;
             try {
-                roi = QuizGeometry.fromGeoJson(feature.get("geometry").toString(), imagePlane);
+                roi = readGeometry(feature.getAsJsonObject("geometry"), imagePlane);
             } catch (RuntimeException e) {
                 throw new IllegalArgumentException("A feature has unreadable geometry", e);
             }
@@ -243,10 +248,77 @@ public final class RegionsGeoJson {
         return value.isBlank() ? null : value;
     }
 
-    /** Avoid an additional JSON rounding pass on QuPath's already quantized ROI coordinates. */
+    // QuPath's geometry adapter rounds vertices to its JTS precision grid. Build ordered
+    // ROIs directly to keep subpixel positions, leaving complex shapes to the adapter.
+    private static ROI readGeometry(JsonObject geometry, ImagePlane fallback) {
+        String type = string(geometry, "type");
+        if (!"Point".equals(type) && !"MultiPoint".equals(type) && !"LineString".equals(type))
+            return QuizGeometry.fromGeoJson(geometry.toString(), fallback);
+
+        ImagePlane plane = fallback;
+        if (geometry.has("plane")) {
+            JsonObject p = geometry.getAsJsonObject("plane");
+            plane = ImagePlane.getPlaneWithChannel(
+                    p.has("c") ? p.get("c").getAsBigDecimal().intValueExact() : -1,
+                    p.has("z") ? p.get("z").getAsBigDecimal().intValueExact() : 0,
+                    p.has("t") ? p.get("t").getAsBigDecimal().intValueExact() : 0);
+        }
+        JsonArray coordinates = geometry.getAsJsonArray("coordinates");
+        if ("Point".equals(type))
+            return ROIs.createPointsROI(List.of(readPoint(coordinates)), plane);
+        List<Point2> vertices = new ArrayList<>(coordinates.size());
+        for (JsonElement coordinate : coordinates)
+            vertices.add(readPoint(coordinate.getAsJsonArray()));
+        if (vertices.size() < ("LineString".equals(type) ? 2 : 1))
+            throw new IllegalArgumentException("Too few coordinates for " + type);
+        return "LineString".equals(type) ? ROIs.createPolylineROI(vertices, plane)
+                : ROIs.createPointsROI(vertices, plane);
+    }
+
+    private static Point2 readPoint(JsonArray position) {
+        if (position.size() < 2 || !position.get(0).getAsJsonPrimitive().isNumber()
+                || !position.get(1).getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("Expected a numeric coordinate pair");
+        double x = position.get(0).getAsDouble();
+        double y = position.get(1).getAsDouble();
+        if (!Double.isFinite(x) || !Double.isFinite(y))
+            throw new IllegalArgumentException("Non-finite coordinate");
+        return new Point2(x, y);
+    }
+
     private static JsonElement geometryJson(ROI roi) {
-        var geometry = roi.getGeometry();
         JsonObject object = new JsonObject();
+        JsonObject plane = new JsonObject();
+        plane.addProperty("c", roi.getC());
+        plane.addProperty("z", roi.getZ());
+        plane.addProperty("t", roi.getT());
+        object.add("plane", plane);
+
+        // getGeometry() can reverse lines and sort multipoints in 0.6/0.7. Use the
+        // authored vertices. Never flatten a multipart line into a single path.
+        if (roi.isPoint() || roi instanceof LineROI || roi instanceof PolylineROI) {
+            JsonArray points = new JsonArray();
+            for (Point2 point : roi.getAllPoints())
+                points.add(coordinateJson(point.getX(), point.getY()));
+            boolean single = roi.isPoint() && points.size() == 1;
+            object.addProperty("type", single ? "Point" : roi.isPoint() ? "MultiPoint" : "LineString");
+            object.add("coordinates", single ? points.get(0) : points);
+            return object;
+        }
+        var geometry = roi.getGeometry();
+        if (geometry instanceof LineString line) {
+            object.addProperty("type", "LineString");
+            object.add("coordinates", lineCoordinates(line));
+            return object;
+        }
+        if (geometry instanceof MultiLineString multiLine) {
+            JsonArray lines = new JsonArray();
+            for (int i = 0; i < multiLine.getNumGeometries(); i++)
+                lines.add(lineCoordinates((LineString)multiLine.getGeometryN(i)));
+            object.addProperty("type", "MultiLineString");
+            object.add("coordinates", lines);
+            return object;
+        }
         if (geometry instanceof Polygon polygon) {
             object.addProperty("type", "Polygon");
             object.add("coordinates", polygonCoordinates(polygon));
@@ -255,7 +327,7 @@ public final class RegionsGeoJson {
         if (geometry instanceof MultiPolygon multiPolygon) {
             JsonArray polygons = new JsonArray();
             for (int i = 0; i < multiPolygon.getNumGeometries(); i++)
-                polygons.add(polygonCoordinates((Polygon) multiPolygon.getGeometryN(i)));
+                polygons.add(polygonCoordinates((Polygon)multiPolygon.getGeometryN(i)));
             object.addProperty("type", "MultiPolygon");
             object.add("coordinates", polygons);
             return object;
@@ -265,21 +337,24 @@ public final class RegionsGeoJson {
 
     private static JsonArray polygonCoordinates(Polygon polygon) {
         JsonArray rings = new JsonArray();
-        rings.add(ringCoordinates(polygon.getExteriorRing()));
+        rings.add(lineCoordinates(polygon.getExteriorRing()));
         for (int i = 0; i < polygon.getNumInteriorRing(); i++)
-            rings.add(ringCoordinates(polygon.getInteriorRingN(i)));
+            rings.add(lineCoordinates(polygon.getInteriorRingN(i)));
         return rings;
     }
 
-    private static JsonArray ringCoordinates(LineString ring) {
+    private static JsonArray lineCoordinates(LineString line) {
         JsonArray points = new JsonArray();
-        for (Coordinate coordinate : ring.getCoordinates()) {
-            JsonArray point = new JsonArray();
-            point.add(coordinate.x);
-            point.add(coordinate.y);
-            points.add(point);
-        }
+        for (Coordinate coordinate : line.getCoordinates())
+            points.add(coordinateJson(coordinate.x, coordinate.y));
         return points;
+    }
+
+    private static JsonArray coordinateJson(double x, double y) {
+        JsonArray point = new JsonArray();
+        point.add(x);
+        point.add(y);
+        return point;
     }
 
     private static JsonObject boundingBoxGeometry(JsonObject region) {
