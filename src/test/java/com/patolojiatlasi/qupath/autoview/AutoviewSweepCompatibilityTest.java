@@ -86,6 +86,40 @@ class AutoviewSweepCompatibilityTest {
         assertEquals(1, modern.binds);
     }
 
+    @Test
+    void maskCacheKeyInvalidatesOnSensitivityPlaneOrPathChange() {
+        AutoviewSweep.clearMaskCache();
+        try {
+            int[] argb = new int[4 * 4];
+            java.util.Arrays.fill(argb, 0xFFFFFFFF);
+            argb[5] = 0xFF802060;
+            TissueMask mask = TissueMask.fromThumbnail(argb, 4, 4, 400, 400, 4, 0.50);
+
+            var keyDefault = AutoviewSweep.MaskCacheKey.of("slide://A", 0.50, 0, 0);
+            AutoviewSweep.putCachedMask(keyDefault, mask);
+
+            assertSame(mask, AutoviewSweep.getCachedMask(
+                    AutoviewSweep.MaskCacheKey.of("slide://A", 0.50, 0, 0)));
+            // Sensitivity slider change on the same slide must miss the cache.
+            assertNull(AutoviewSweep.getCachedMask(
+                    AutoviewSweep.MaskCacheKey.of("slide://A", 1.00, 0, 0)));
+            assertNull(AutoviewSweep.getCachedMask(
+                    AutoviewSweep.MaskCacheKey.of("slide://A", 0.55, 0, 0)));
+            // Different Z/T plane or slide path must also miss.
+            assertNull(AutoviewSweep.getCachedMask(
+                    AutoviewSweep.MaskCacheKey.of("slide://A", 0.50, 1, 0)));
+            assertNull(AutoviewSweep.getCachedMask(
+                    AutoviewSweep.MaskCacheKey.of("slide://A", 0.50, 0, 1)));
+            assertNull(AutoviewSweep.getCachedMask(
+                    AutoviewSweep.MaskCacheKey.of("slide://B", 0.50, 0, 0)));
+            // Invalid keys return null cleanly.
+            assertNull(AutoviewSweep.MaskCacheKey.of(null, 0.50, 0, 0));
+            assertNull(AutoviewSweep.MaskCacheKey.of("slide://A", Double.NaN, 0, 0));
+        } finally {
+            AutoviewSweep.clearMaskCache();
+        }
+    }
+
     public static final class Gui {
         private final Object store;
         private int binds;

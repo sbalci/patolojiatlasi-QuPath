@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Zero-dependency quick-look for blinded focus fragments.
 
-Renders each recorded blinded-focus fragment (schema atlas-focus-contribution/1, /2, /3) to a
-heatmap PNG — and, when a scanpath is present (schema /3), overlays the ordered navigation path.
+Renders each recorded blinded-focus fragment (schema atlas-focus-contribution/1 through /5) to a
+heatmap PNG — and, when a scanpath is present (schema /3–/5), overlays the ordered navigation path.
 No numpy/Pillow, no pip: pure standard library, so you can eyeball a session without setting up
 the advanced R/Python analysis environments (see ../analysis/).
 
@@ -28,14 +28,24 @@ SCHEMAS = {
     "atlas-focus-contribution/1",
     "atlas-focus-contribution/2",
     "atlas-focus-contribution/3",
+    "atlas-focus-contribution/4",
+    "atlas-focus-contribution/5",
 }
 
 
 # --- loading -------------------------------------------------------------------------------------
 
 def _accept(d):
-    return (isinstance(d, dict) and d.get("schema") in SCHEMAS and "grid" in d and "slideKey" in d
-            and "gridWidth" in d and "gridHeight" in d)
+    if not (isinstance(d, dict) and d.get("schema") in SCHEMAS and "grid" in d and "slideKey" in d
+            and "gridWidth" in d and "gridHeight" in d):
+        return False
+    try:
+        gw = int(d["gridWidth"])
+        gh = int(d["gridHeight"])
+        grid = d["grid"]
+        return isinstance(grid, list) and gw > 0 and gh > 0 and len(grid) == gw * gh
+    except (TypeError, ValueError):
+        return False
 
 
 def load_fragments(paths):
@@ -173,12 +183,14 @@ def render_fragment(frag, scale):
                 for xx in range(scale):
                     rgba[base + xx * 4: base + xx * 4 + 4] = col
 
-    # scanpath overlay (schema/3): draw the ordered path, graded blue(start)->red(end)
+    # scanpath overlay (schema /3-/5): draw the ordered path, graded blue(start)->red(end)
     path = frag.get("path")
     if path and frag.get("imageWidth") and frag.get("imageHeight"):
         iw, ih = frag["imageWidth"], frag["imageHeight"]
         pts = []
         for p in path:
+            if not isinstance(p, (list, tuple)) or len(p) < 3:
+                continue
             cx, cy = p[1], p[2]
             px = int(cx / iw * gw * scale)
             py = int(cy / ih * gh * scale)
@@ -240,20 +252,44 @@ def _selftest():
              "gridWidth": gw, "gridHeight": gh, "grid": grid, "durationMs": 5000.0}
     frag3 = dict(frag2, sessionId="sess-bbbb2222", schema="atlas-focus-contribution/3",
                  path=[[0, 300, 200, 100, 80], [500, 320, 210, 100, 80], [1000, 500, 400, 60, 50]])
+    frag4 = dict(frag2, sessionId="sess-cccc3333", schema="atlas-focus-contribution/4",
+                 baseMagnification=40.0,
+                 annotations={"type": "FeatureCollection", "features": []},
+                 path=[[0, 300, 200, 100, 80, 4000], [500, 340, 220, 80, 60, 2000]])
+    frag5 = dict(frag2, sessionId="sess-dddd4444", schema="atlas-focus-contribution/5",
+                 baseMagnification=40.0,
+                 annotations={"type": "FeatureCollection", "features": []},
+                 decision={"diagnosis": "benign", "confidence": 4, "decisionMs": 4500, "promptShownMs": 3200},
+                 path=[[0, 300, 200, 100, 80, 4000, 310, 205],
+                       [500, 420, 310, 60, 50, 1000, -1, -1],
+                       [1000, 520, 410, 50, 40, 1000, 525, 415]])
+    bad_zero = dict(frag5, sessionId="sess-bad00000", gridWidth=0, gridHeight=6, grid=[])
+    bad_len = dict(frag5, sessionId="sess-bad11111", grid=[1.0, 2.0])
+    assert not _accept(bad_zero), "zero-width grid must be rejected"
+    assert not _accept(bad_len), "mismatched grid length must be rejected"
     with tempfile.TemporaryDirectory() as d:
-        # also exercise the .zip input path
+        # also exercise the .zip input path across /3, /4, /5
         import json as _j
         zp = os.path.join(d, "session.zip")
         with zipfile.ZipFile(zp, "w") as z:
-            z.writestr("focus-blinded__a__t.json", _j.dumps(frag3))
+            z.writestr("focus-blinded__a__t3.json", _j.dumps(frag3))
+            z.writestr("focus-blinded__a__t4.json", _j.dumps(frag4))
+            z.writestr("focus-blinded__a__t5.json", _j.dumps(frag5))
+            z.writestr("focus-blinded__bad.json", _j.dumps(bad_zero))
         out = os.path.join(d, "out")
         n = run([_frag_file(d, "a.json", frag2), zp], out, 6, None)
-        assert n == 2, "expected 2 fragments (file + zip), got %d" % n
+        assert n == 4, "expected 4 fragments (/2 file + /3,/4,/5 zip), got %d" % n
         pngs = glob.glob(os.path.join(out, "**", "*.png"), recursive=True)
-        assert len(pngs) == 2, "expected 2 PNGs, got %d" % len(pngs)
+        assert len(pngs) == 4, "expected 4 PNGs, got %d" % len(pngs)
         for p in pngs:
             with open(p, "rb") as f:
                 assert f.read(8) == b"\x89PNG\r\n\x1a\n", "not a PNG: " + p
+        txts = {os.path.basename(p): open(p, encoding="utf-8").read()
+                for p in glob.glob(os.path.join(out, "**", "*.txt"), recursive=True)}
+        assert "schema: atlas-focus-contribution/4" in txts["sess-ccc.txt"]
+        assert "pathPoints: 2" in txts["sess-ccc.txt"]
+        assert "schema: atlas-focus-contribution/5" in txts["sess-ddd.txt"]
+        assert "pathPoints: 3" in txts["sess-ddd.txt"]
     print("OK: quicklook selftest passed")
 
 

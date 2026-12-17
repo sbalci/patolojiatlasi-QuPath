@@ -200,9 +200,9 @@ def entropy(grid):
 
 
 def center_of_mass(grid, gw, gh):
-    """Intensity-weighted centroid; each coord normalised by gw/gh -> ``(x, y)`` in ``[0, 1]``.
+    """Intensity-weighted centroid using cell centers ``(col + 0.5) / gw``, ``(row + 0.5) / gh`` -> ``(x, y)`` in ``[0, 1]``.
 
-    Returns ``(0.5, 0.5)`` (grid center) for an all-zero grid.
+    Returns ``(0.5, 0.5)`` (grid center) for both an all-zero grid and a uniform grid.
     """
     gw, gh = int(gw), int(gh)
     g = np.asarray(grid, dtype=float).reshape(gh, gw)
@@ -210,8 +210,8 @@ def center_of_mass(grid, gw, gh):
     if total <= 0:
         return 0.5, 0.5
     ys, xs = np.indices((gh, gw))
-    cx = float((xs * g).sum() / total)
-    cy = float((ys * g).sum() / total)
+    cx = float(((xs + 0.5) * g).sum() / total)
+    cy = float(((ys + 0.5) * g).sum() / total)
     return cx / gw, cy / gh
 
 

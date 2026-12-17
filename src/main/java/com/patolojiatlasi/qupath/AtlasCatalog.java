@@ -220,6 +220,12 @@ public class AtlasCatalog {
      * so they don't shadow more specific categories.
      */
     private static String classify(String hay) {
+        // Explicit cytology / CSF specimens take precedence over organ substrings in the
+        // diagnosis (e.g. "neuroendocrine tumor cytology", "breast carcinoma metastasis in
+        // cerebrospinal fluid"), while word-start/specific matching avoids catching
+        // histopathologic cell words like "astrocytoma" or "lymphocytic".
+        if (has(hay, "cytolog", "cytopath", "cerebrospinal") || hasFullWord(hay, "csf", "cyto"))
+            return "Cytopathology";
         if (has(hay, "pancrea", "gallbladder", "bile", "cholecyst", "ampulla"))
             return "Pancreatobiliary";
         if (has(hay, "liver", "hepat"))
@@ -228,8 +234,13 @@ public class AtlasCatalog {
                 "duoden", "ileum", "jejun", "appendix", "appendic", "bowel", "intestin", "celiac")
                 || hasFullWord(hay, "anal", "anus"))
             return "Gastrointestinal";
-        if (has(hay, "neuro", "brain", "cerebell", "mening", "spinal", "glial", "astrocyt",
-                "nerve", "schwann", "glioma", "pituitary adenoma"))
+        // Strip "neuroendocrin" before matching "neuro", and require word-start on "spinal"
+        // so "cerebrospinal" does not misclassify CSF specimens as Neuropathology.
+        String hayNoNeuroendocrine = hay.replace("neuroendocrin", "");
+        if (has(hayNoNeuroendocrine, "neuro")
+                || has(hay, "brain", "cerebell", "mening", "glial", "astrocyt",
+                        "nerve", "schwann", "glioma", "pituitary adenoma")
+                || hasBoundary(hay, "spinal"))
             return "Neuropathology";
         if (has(hay, "lung", "pleura", "thorac", "bronch"))
             return "Lung / thoracic";
@@ -239,6 +250,10 @@ public class AtlasCatalog {
             return "Soft tissue";
         if (has(hay, "skin", "dermat", "keloid", "morphea", "molluscum"))
             return "Dermatopathology";
+        // Salivary gland MASC ("mammary analogue secretory carcinoma") is a Head & neck tumor,
+        // so check salivary / mammary analogue before matching "mammary" -> Breast.
+        if (has(hay, "salivary", "mammary analogue", "mammary-analogue"))
+            return "Head & neck";
         if (has(hay, "breast", "mammary"))
             return "Breast";
         if (has(hay, "prostate", "kidney", "bladder", "testis", "ureter",
@@ -251,7 +266,7 @@ public class AtlasCatalog {
             return "Endocrine";
         if (has(hay, "lymph", "spleen", "marrow", "hemato", "hodgkin", "leukemia", "myeloma"))
             return "Hematopathology";
-        if (has(hay, "salivary", "larynx", "nasophary", "tongue", "tonsil", "head", "neck")
+        if (has(hay, "larynx", "nasophary", "tongue", "tonsil", "head", "neck")
                 || hasBoundary(hay, "oral") || hasFullWord(hay, "ent"))
             return "Head & neck";
         if (has(hay, "cyto"))

@@ -52,16 +52,16 @@ class DziImageServerTest {
     // --- sidecar parsing -------------------------------------------------------------
 
     @Test
-    void prefersOpenslideMppOverEverythingElse() throws Exception {
+    void prefersOpenslideMppOverAperioWhenXresAbsent() throws Exception {
         Double mpp = DziImageServer.mppFromVipsProperties(
-                xml("xres", "3802.0211544457038", "aperio.MPP", "0.5", "openslide.mpp-x", "0.263018"));
+                xml("aperio.MPP", "0.5", "openslide.mpp-x", "0.263018"));
         assertEquals(0.263018, mpp, 1e-9);
     }
 
     @Test
-    void fallsBackToAperioMppWhenOpenslideAbsent() throws Exception {
+    void fallsBackToAperioMppWhenXresAndOpenslideAbsent() throws Exception {
         Double mpp = DziImageServer.mppFromVipsProperties(
-                xml("xres", "3802.0211544457038", "aperio.MPP", "0.263018"));
+                xml("aperio.MPP", "0.263018"));
         assertEquals(0.263018, mpp, 1e-9);
     }
 
@@ -140,6 +140,18 @@ class DziImageServerTest {
         URI withQuery = URI.create(dzi.toUri() + "?mpp=0.5");
         try (var server = new DziImageServer(withQuery)) {
             assertEquals(0.5, server.getPixelCalibration().getAveragedPixelSizeMicrons(), 1e-9);
+        }
+    }
+
+    @Test
+    void nonFiniteOrNonPositiveMppQueryIsIgnored(@TempDir Path dir) throws Exception {
+        Path dzi = writePyramid(dir, null);
+        for (String bad : new String[] { "Infinity", "NaN", "-0.5", "0" }) {
+            URI withBadQuery = URI.create(dzi.toUri() + "?mpp=" + bad);
+            try (var server = new DziImageServer(withBadQuery)) {
+                assertTrue(!server.getPixelCalibration().hasPixelSizeMicrons(),
+                        "malformed ?mpp=" + bad + " must not calibrate the server");
+            }
         }
     }
 

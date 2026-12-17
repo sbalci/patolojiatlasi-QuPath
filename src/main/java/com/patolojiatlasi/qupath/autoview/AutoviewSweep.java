@@ -87,9 +87,23 @@ final class AutoviewSweep {
     record Settings(double fovPerSec, AutoviewPath.Axis axis, AutoviewPath.Corner corner,
                     boolean skipEmpty, double tissueThreshold, double tissueSensitivity) {}
 
-    // Single-entry mask cache: re-sweeping the same slide is instant, without retaining a mask for
-    // every slide ever opened (288 slides x 192^2 floats would be ~42 MB of garbage).
-    private static String cachedMaskPath;
+    /**
+     * Cache key for the single-entry tissue mask. Includes sensitivity (quantized to 1e-6 so
+     * slider changes invalidate stale masks while tiny float rounding stays stable) and the
+     * viewer's (z, t) plane used when reading the thumbnail.
+     */
+    record MaskCacheKey(String serverPath, long sensitivityMicros, int zPos, int tPos) {
+        static MaskCacheKey of(String serverPath, double sensitivity, int zPos, int tPos) {
+            if (serverPath == null || !Double.isFinite(sensitivity))
+                return null;
+            return new MaskCacheKey(serverPath, Math.round(sensitivity * 1_000_000.0), zPos, tPos);
+        }
+    }
+
+    // Single-entry mask cache: re-sweeping the same slide with the same sensitivity and plane is
+    // instant, without retaining a mask for every slide ever opened (288 slides x 192^2 floats
+    // would be ~42 MB of garbage).
+    private static MaskCacheKey cachedMaskKey;
     private static TissueMask cachedMask;
 
     private final QuPathGUI qupath;
@@ -202,10 +216,12 @@ final class AutoviewSweep {
         double[] extent = extentFor(v, server);
         double fw = viewW * ds;
         double fh = viewH * ds;
+        int z = v.getZPosition();
+        int t = v.getTPosition();
 
         // Start on the unfiltered plan so the sweep begins immediately; the tissue mask replans the
         // unvisited tail when it lands (it is an HTTP fetch and can take seconds).
-        TissueMask mask = s.skipEmpty() ? maskFor(server) : null;
+        TissueMask mask = s.skipEmpty() ? maskFor(server, s.tissueSensitivity(), z, t) : null;
         AutoviewPath.Plan built = AutoviewPath.build(extent[0], extent[1], extent[2], extent[3],
                 fw, fh, OVERLAP, s.axis(), s.corner(), filterFor(mask, s));
         if (built.isEmpty())
@@ -222,8 +238,8 @@ final class AutoviewSweep {
             this.pinnedDownsample = ds;
             this.fovW = fw;
             this.fovH = fh;
-            this.zPos = v.getZPosition();
-            this.tPos = v.getTPosition();
+            this.zPos = z;
+            this.tPos = t;
             this.extentX = extent[0];
             this.extentY = extent[1];
             this.extentW = extent[2];
@@ -684,11 +700,26 @@ final class AutoviewSweep {
         return (cx, cy, w, h) -> mask.coverage(cx - w / 2, cy - h / 2, w, h) >= threshold;
     }
 
-    private static TissueMask maskFor(ImageServer<BufferedImage> server) {
+    static void clearMaskCache() {
+        cachedMaskKey = null;
+        cachedMask = null;
+    }
+
+    static void putCachedMask(MaskCacheKey key, TissueMask mask) {
+        if (key != null && mask != null) {
+            cachedMaskKey = key;
+            cachedMask = mask;
+        }
+    }
+
+    static TissueMask getCachedMask(MaskCacheKey key) {
+        return (key != null && key.equals(cachedMaskKey)) ? cachedMask : null;
+    }
+
+    private static TissueMask maskFor(ImageServer<BufferedImage> server, double sensitivity,
+                                      int zPos, int tPos) {
         try {
-            String path = server.getPath();
-            if (path != null && path.equals(cachedMaskPath))
-                return cachedMask;
+            return getCachedMask(MaskCacheKey.of(server.getPath(), sensitivity, zPos, tPos));
         } catch (Exception e) {
             logger.debug("Autoview mask cache lookup failed: {}", e.getMessage());
         }
@@ -703,35 +734,38 @@ final class AutoviewSweep {
         if (server == null)
             return;
 
+        final int z = this.zPos;
+        final int t = this.tPos;
+        final double sensitivity = s.tissueSensitivity();
         int token = ++maskToken;
-        Thread t = new Thread(() -> {
+        Thread th = new Thread(() -> {
             TissueMask built = null;
             try {
-                BufferedImage thumb = server.getDefaultThumbnail(zPos, tPos);
+                BufferedImage thumb = server.getDefaultThumbnail(z, t);
                 if (thumb != null) {
                     int w = thumb.getWidth();
                     int h = thumb.getHeight();
                     int[] argb = thumb.getRGB(0, 0, w, h, null, 0, w);
                     built = TissueMask.fromThumbnail(argb, w, h, server.getWidth(), server.getHeight(),
-                            MASK_GRID_MAX, s.tissueSensitivity());
+                            MASK_GRID_MAX, sensitivity);
                 }
             } catch (Exception e) {
                 // Network hiccup or an unreadable thumbnail: the unfiltered plan simply stands.
                 logger.debug("Autoview tissue mask could not be built: {}", e.getMessage());
             }
             TissueMask result = built;
-            Platform.runLater(() -> onMaskReady(token, server, result));
+            Platform.runLater(() -> onMaskReady(token, server, sensitivity, z, t, result));
         }, "atlas-autoview-mask");
-        t.setDaemon(true);
-        t.start();
+        th.setDaemon(true);
+        th.start();
     }
 
-    private void onMaskReady(int token, ImageServer<BufferedImage> server, TissueMask mask) {
+    private void onMaskReady(int token, ImageServer<BufferedImage> server, double sensitivity,
+                             int z, int t, TissueMask mask) {
         try {
             if (token != maskToken || !running || server != pinnedServer || mask == null || mask.isEmpty())
                 return;
-            cachedMaskPath = server.getPath();
-            cachedMask = mask;
+            putCachedMask(MaskCacheKey.of(server.getPath(), sensitivity, z, t), mask);
             if (paused) {
                 // Replanning now would teleport the view out from under a reader who paused in order
                 // to look at something. Hold it; resume() applies it.

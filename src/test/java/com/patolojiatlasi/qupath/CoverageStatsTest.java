@@ -95,6 +95,29 @@ class CoverageStatsTest {
     }
 
     @Test
+    void stainBucketHandlesTrypsinIshOskarAndDiffQuik() {
+        // Trypsin is an IHC acinar marker, not a histochemical special stain.
+        assertEquals(StainBucket.IHC, CoverageStats.stainBucket("trypsin", "trypsin-trypsin"));
+        assertEquals(StainBucket.IHC, CoverageStats.stainBucket("trypsin", "metaplasia-trypsin"));
+        // EBER and HER2 CISH are in situ hybridization, not IHC (and "nonkeratinizing"
+        // must not trigger a keratin IHC match).
+        assertEquals(StainBucket.OTHER, CoverageStats.stainBucket(
+                "EBER", "nasopharynx-nonkeratinizing-scc-EBER"));
+        assertEquals(StainBucket.OTHER, CoverageStats.stainBucket("cish", "her2-cish-cish"));
+        assertEquals(StainBucket.OTHER, CoverageStats.stainBucket(
+                "unknown", "nasopharynx-nonkeratinizing-scc"));
+        // Genuine keratin / OSKARCK / c-erbB2 IHC markers still classify as IHC.
+        assertEquals(StainBucket.IHC, CoverageStats.stainBucket("keratin", ""));
+        assertEquals(StainBucket.IHC, CoverageStats.stainBucket("keratin7", ""));
+        assertEquals(StainBucket.IHC, CoverageStats.stainBucket(
+                "OSKARCK", "insidious-lymph-node-metastasis-OSKARCK"));
+        assertEquals(StainBucket.IHC, CoverageStats.stainBucket("cerbB2", ""));
+        // Diff-Quik (DQ) cytology stain classifies as SPECIAL alongside Giemsa/MGG/PAP.
+        assertEquals(StainBucket.SPECIAL, CoverageStats.stainBucket("DQ", "PDAC-cytology-DQ"));
+        assertEquals(StainBucket.SPECIAL, CoverageStats.stainBucket("Diff-Quik", ""));
+    }
+
+    @Test
     void computeCountsSlidesCasesAndPercents() {
         // repoA: 2 stains (HE published mpp-known, CD3 published mpp-unknown) -> 1 case, 2 slides
         // repoB: 1 stain (HE unpublished mpp-known) -> 1 case, 1 slide

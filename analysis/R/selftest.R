@@ -4724,6 +4724,14 @@ run <- function() {
   # not leak img_w/img_h from the earlier hotspots loop.
   check_screening_efficiency_reference_only_regression(tmp)
 
+  # Cell-center center_of_mass: a uniform grid must report exact geometric center (0.5, 0.5).
+  com_uni <- center_of_mass(rep(1.0, 8 * 6), 8, 6)
+  stopifnot("uniform CoM != (0.5, 0.5)" = max(abs(com_uni - c(0.5, 0.5))) < 1e-12)
+  single_g <- rep(0.0, 4 * 4)
+  single_g[1] <- 5.0
+  com_single <- center_of_mass(single_g, 4, 4)
+  stopifnot("single-cell CoM != (0.125, 0.125)" = max(abs(com_single - c(0.125, 0.125))) < 1e-12)
+
   cat("OK: all selftest assertions passed\n")
 }
 

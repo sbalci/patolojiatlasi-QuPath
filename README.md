@@ -254,7 +254,7 @@ serpentine — across, down a row, back, down again — the way you would screen
 microscope, so you can watch rather than drag.
 
 - **Hız** is set in fields of view per second and read back as seconds per field. It is adjustable
-  while the sweep runs. Deliberately not µm/s: atlas slides open uncalibrated, so a physical unit
+  while the sweep runs. Deliberately not µm/s: some slides open uncalibrated, so a physical unit
   would be made up.
 - **Yön** sweeps in rows (horizontal) or columns (vertical), and **Başlangıç** picks which corner to
   start from — all eight serpentine variants.

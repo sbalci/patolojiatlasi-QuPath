@@ -24,27 +24,34 @@ final class CoverageStats {
     }
 
     private static final Pattern CD_MARKER = Pattern.compile("\\bcd\\d+\\b");
+    // Whole-token keratin IHC marker (optional number suffix, e.g. keratin / keratin7 / keratin20);
+    // avoids matching histological descriptors like "nonkeratinizing" or "keratinizing".
+    private static final Pattern KERATIN_MARKER = Pattern.compile("\\bkeratin\\d*\\b");
     // H&E with an optional digit suffix (HE1/HE2/HE3/HE4 slide-naming convention).
     // NOTE: also swallows "HE4" if a future record uses it as the ovarian IHC biomarker
     // (Human Epididymis protein 4) rather than an H&E level. All current HE4 records are H&E.
     private static final Pattern HE_DIGIT = Pattern.compile("\\bhe\\d*\\b");
 
+    // In situ hybridization / molecular probes (neither IHC nor histochemical special stains).
+    // Checked before IHC so "her2-cish" and "nasopharynx-nonkeratinizing-scc-EBER" stay OTHER.
+    private static final String[] ISH_TOKENS = { "cish", "fish", "sish", "ish", "eber" };
+
     private static final String[] SPECIAL_KEYS = {
         "pas", "pasd", "giemsa", "mgg", "congo", "amyloid", "crystal", "trichrome", "masson",
         "reticulin", "mucicarmine", "warthin", "grocott", "gms", "ziehl", "afb", "verhoeff",
-        "vvg", "elastic", "perls", "prussian", "iron", "alcian", "silver", "trypsin",
+        "vvg", "elastic", "perls", "prussian", "iron", "alcian", "silver", "diff-quik", "diffquik",
         "fontana"
     };
     // Whole-token SPECIAL keywords (short/ambiguous — must not match inside a larger word).
-    private static final String[] SPECIAL_TOKENS = { "pap" };
+    private static final String[] SPECIAL_TOKENS = { "pap", "dq" };
     // Substring IHC keywords (safe — no short ambiguous tokens here).
     private static final String[] IHC_KEYS = {
         "ihc", "immuno", "ki67", "ki-67", "p53", "p63", "p40", "p16", "ttf", "napsin",
         "chromogranin", "synaptophysin", "s100", "sox", "melan", "hmb", "desmin", "actin",
-        "vimentin", "panck", "ck7", "ck20", "ck5", "cytokeratin", "keratin", "her2", "estrogen",
+        "vimentin", "panck", "ck7", "ck20", "ck5", "cytokeratin", "her2", "cerbb2", "estrogen",
         "progesterone", "gata", "pax", "wt1", "calretinin", "inhibin", "dog1", "ckit", "c-kit",
         "mib", "bcl", "pdl1", "pd-l1", "mart", "cea", "psa", "tdt", "mpo",
-        "gfap", "cdx2", "heppar", "ae1", "ae3", "oscar", "catenin"
+        "gfap", "cdx2", "heppar", "ae1", "ae3", "oscar", "oskar", "catenin", "trypsin"
     };
     // Whole-token IHC keywords (short/ambiguous — must not match inside a larger word).
     private static final String[] IHC_TOKENS = { "sma", "syn", "er", "pr", "ema", "chr", "nfp", "alk" };
@@ -58,8 +65,11 @@ final class CoverageStats {
         if (hay.isEmpty()) return StainBucket.OTHER;
         if (hasToken(hay, HE_TOKENS) || contains(hay, HE_SUBSTR) || HE_DIGIT.matcher(hay).find())
             return StainBucket.HE;
+        if (hasToken(hay, ISH_TOKENS))
+            return StainBucket.OTHER;
         if (contains(hay, SPECIAL_KEYS) || hasToken(hay, SPECIAL_TOKENS)) return StainBucket.SPECIAL;
-        if (CD_MARKER.matcher(hay).find() || contains(hay, IHC_KEYS) || hasToken(hay, IHC_TOKENS))
+        if (CD_MARKER.matcher(hay).find() || KERATIN_MARKER.matcher(hay).find()
+                || contains(hay, IHC_KEYS) || hasToken(hay, IHC_TOKENS))
             return StainBucket.IHC;
         return StainBucket.OTHER;
     }

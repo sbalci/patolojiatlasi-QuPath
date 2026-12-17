@@ -120,7 +120,8 @@ public class DziImageServer extends AbstractTileableImageServer {
         this.tileSize = d.tileSize;
         this.overlap = d.overlap;
         this.format = d.format;
-        this.maxDziLevel = (int) Math.ceil(Math.log(Math.max(width, height)) / Math.log(2));
+        int maxDim = Math.max(width, height);
+        this.maxDziLevel = maxDim <= 1 ? 0 : 32 - Integer.numberOfLeadingZeros(maxDim - 1);
 
         // Explicit ?mpp= wins; otherwise fall back to the scanner calibration in the sidecar.
         Double resolved = parseMpp(uri);
@@ -161,7 +162,7 @@ public class DziImageServer extends AbstractTileableImageServer {
                 .preferredTileSize(tileSize, tileSize)
                 .levels(levelBuilder.build());
 
-        if (mpp != null && mpp > 0)
+        if (mpp != null && Double.isFinite(mpp) && mpp > 0)
             builder.pixelSizeMicrons(mpp, mpp);
 
         return builder.build();
@@ -186,7 +187,10 @@ public class DziImageServer extends AbstractTileableImageServer {
             int i = kv.indexOf('=');
             if (i > 0 && kv.substring(0, i).equalsIgnoreCase("mpp")) {
                 try {
-                    return Double.parseDouble(kv.substring(i + 1));
+                    double parsed = Double.parseDouble(kv.substring(i + 1));
+                    if (Double.isFinite(parsed) && parsed > 0)
+                        return parsed;
+                    logger.warn("Ignoring non-positive or non-finite mpp={} from {}", parsed, uri);
                 } catch (NumberFormatException e) {
                     logger.warn("Could not parse mpp from {}", uri);
                 }
@@ -282,7 +286,7 @@ public class DziImageServer extends AbstractTileableImageServer {
             return null;
         try {
             double v = Double.parseDouble(text.trim());
-            return v > 0 ? v : null;
+            return (Double.isFinite(v) && v > 0) ? v : null;
         } catch (NumberFormatException e) {
             return null;
         }

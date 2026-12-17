@@ -4620,6 +4620,15 @@ def run():
         # must not leak img_w/img_h from the earlier hotspots loop.
         check_screening_efficiency_reference_only_regression(tmp)
 
+        # Cell-center center_of_mass: a uniform grid must report exact geometric center (0.5, 0.5).
+        from blinded_focus import metrics as _m
+        _cx, _cy = _m.center_of_mass([1.0] * (8 * 6), 8, 6)
+        assert abs(_cx - 0.5) < 1e-12 and abs(_cy - 0.5) < 1e-12, f"uniform CoM != (0.5, 0.5): {(_cx, _cy)}"
+        _single = [0.0] * (4 * 4)
+        _single[0] = 5.0
+        _scx, _scy = _m.center_of_mass(_single, 4, 4)
+        assert abs(_scx - 0.125) < 1e-12 and abs(_scy - 0.125) < 1e-12, f"single-cell CoM: {(_scx, _scy)}"
+
         print("OK: all selftest assertions passed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -88,14 +88,16 @@ environment you prefer.
   scattered), center-of-mass, hotspot count, and (scanpath) path length, revisits, transition
   entropy. Since schema `/4`, also a **zoom/navigation metric family** motivated by the strongest
   diagnostic-accuracy correlates in the navigation-tracking literature: `avgZoom`/`zoomVariance`/
-  `zoomRange`, `magnificationPercentage` (consecutive zoom-in-or-same fraction), `scanningRatePxPerMin`
+  `zoomRange`, `magnificationPercentage` (fraction of consecutive transitions that are strictly
+  zoom-in, excluding held-zoom ties), `scanningRatePxPerMin`
   / `drillingRatePerMin` (panning at held zoom vs zoom-change events), `pathVelocityPxPerSec`,
   `linearity`, `searchFocusRatio`.
 - **Spatial similarity / cross-user agreement** (per slide): the standard saliency set — **CC**
   (Pearson), **SIM** (histogram intersection), **KLD**, **NSS**, **AUC-Judd**, **IoU** — a pairwise
   matrix, a **consensus** heatmap, each user's **difference-from-consensus**, and an inter-observer
-  agreement score (mean pairwise CC + **ICC**), plus a **coincidence level** (fraction of cells
-  above-threshold in ≥2 readers) and per-session **region coverage %** vs the consensus.
+  agreement score (mean pairwise CC + **ICC**), plus a **coincidence level** (fraction of visited
+  cells — visited by ≥1 reader — that are above-threshold in ≥2 readers) and per-session **region
+  coverage %** vs the consensus.
   *"Do readers attend to the same regions?"*
 - **Reference comparison** (`--reference <sessionId>` = an expert's session, or `--roi` = a
   QuPath-exported GeoJSON): each participant's NSS/AUC/CC/IoU against the reference attended-map,
@@ -113,8 +115,10 @@ environment you prefer.
   directly from the scanpath's viewport rectangles at a chosen resolution (`--res`, default 512),
   independent of the recorded grid — the trustworthy map for very-zoomed-in (40×+) navigation.
 - **Magnification-split** (`--figures` + `magbands_<slide>.csv`): bins scanpath points into
-  within-path zoom bands (terciles by default, `--magbands`) and renders a heatmap + reports dwell
-  time per band — *"at what zoom level did they inspect this region?"*
+  7 canonical true-magnification bands (`<1x` through `>=40x`) by default whenever `baseMagnification`
+  and `dsMilli` are present (`--magband-scheme canonical`), falling back to within-path zoom quantiles
+  (terciles by default, `--magbands`) when true magnification is unavailable, and renders a heatmap +
+  reports dwell time per band — *"at what zoom level did they inspect this region?"*
 
 ## Notes / limits
 

@@ -474,9 +474,10 @@ entropy <- function(grid) {
   -sum(p * log2(p + EPS))
 }
 
-#' Intensity-weighted centroid; each coord normalised by gw/gh -> `c(x, y)` in `[0, 1]`. Returns
-#' `c(0.5, 0.5)` (grid center) for an all-zero grid. Operates on the flat row-major vector directly
-#' (`idx %/% gw` = row, `idx %% gw` = col), equivalent to the Python reshape-then-indices approach.
+#' Intensity-weighted centroid using cell centers `(col + 0.5) / gw`, `(row + 0.5) / gh` -> `c(x, y)`
+#' in `[0, 1]`. Returns `c(0.5, 0.5)` (grid center) for both an all-zero grid and a uniform grid.
+#' Operates on the flat row-major vector directly (`idx %/% gw` = row, `idx %% gw` = col),
+#' equivalent to the Python reshape-then-indices approach.
 center_of_mass <- function(grid, gw, gh) {
   gw <- as.integer(gw); gh <- as.integer(gh)
   g <- as.numeric(grid)
@@ -487,8 +488,8 @@ center_of_mass <- function(grid, gw, gh) {
   idx <- 0:(length(g) - 1)
   row <- idx %/% gw
   col <- idx %% gw
-  cx <- sum(col * g) / total
-  cy <- sum(row * g) / total
+  cx <- sum((col + 0.5) * g) / total
+  cy <- sum((row + 0.5) * g) / total
   c(cx / gw, cy / gh)
 }
 
