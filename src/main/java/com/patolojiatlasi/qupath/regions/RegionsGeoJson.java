@@ -40,6 +40,7 @@ public final class RegionsGeoJson {
 
     public static String toGeoJson(Collection<PathObject> annotations, String slideId,
             int width, int height, Double mpp) {
+        validateMpp(mpp);
         JsonObject root = new JsonObject();
         root.addProperty("type", "FeatureCollection");
         JsonObject atlas = new JsonObject();
@@ -50,7 +51,7 @@ public final class RegionsGeoJson {
         size.addProperty("width", width);
         size.addProperty("height", height);
         atlas.add("size", size);
-        if (mpp != null && mpp > 0)
+        if (mpp != null)
             atlas.addProperty("mpp", mpp);
         root.add("atlas", atlas);
 
@@ -112,7 +113,7 @@ public final class RegionsGeoJson {
         atlas.addProperty("format", "atlas-regions-geojson/1");
         if (source.has("slide")) atlas.add("slide", source.get("slide").deepCopy());
         if (source.has("size")) atlas.add("size", source.get("size").deepCopy());
-        if (source.has("mpp")) atlas.add("mpp", source.get("mpp").deepCopy());
+        if (readMpp(source) != null) atlas.add("mpp", source.get("mpp").deepCopy());
         root.add("atlas", atlas);
 
         JsonArray features = new JsonArray();
@@ -173,8 +174,7 @@ public final class RegionsGeoJson {
                 if (size.has("width")) width = size.get("width").getAsInt();
                 if (size.has("height")) height = size.get("height").getAsInt();
             }
-            if (atlas.has("mpp") && !atlas.get("mpp").isJsonNull())
-                mpp = atlas.get("mpp").getAsDouble();
+            mpp = readMpp(atlas);
         }
 
         ImagePlane imagePlane = plane == null ? ImagePlane.getDefaultPlane() : plane;
@@ -238,6 +238,23 @@ public final class RegionsGeoJson {
             annotations.add(annotation);
         }
         return new RegionsExport.Parsed(width, height, mpp, annotations);
+    }
+
+    /** Null/absent calibration is unknown; a supplied calibration must be usable. */
+    private static Double readMpp(JsonObject object) {
+        JsonElement value = object.get("mpp");
+        if (value == null || value.isJsonNull())
+            return null;
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("MPP must be a finite positive JSON number or null");
+        double mpp = value.getAsDouble();
+        validateMpp(mpp);
+        return mpp;
+    }
+
+    private static void validateMpp(Double mpp) {
+        if (mpp != null && (!Double.isFinite(mpp) || mpp <= 0))
+            throw new IllegalArgumentException("MPP must be finite and greater than zero; use null when uncalibrated");
     }
 
     private static String string(JsonObject object, String key) {
