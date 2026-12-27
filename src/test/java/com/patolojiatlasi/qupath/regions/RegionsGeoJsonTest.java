@@ -2,13 +2,17 @@ package com.patolojiatlasi.qupath.regions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.StringReader;
 import java.util.List;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Polygon;
 
@@ -21,6 +25,72 @@ import qupath.lib.roi.ROIs;
 import qupath.lib.roi.interfaces.ROI;
 
 class RegionsGeoJsonTest {
+
+    @Test
+    void rejectsInvalidExportCalibrationRatherThanSilentlyOmittingIt() {
+        for (double mpp : new double[] {0.0, -0.0, -1.0, Double.NaN,
+                Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            var error = assertThrows(IllegalArgumentException.class,
+                    () -> RegionsGeoJson.toGeoJson(List.of(), "case/HE", 200, 100, mpp),
+                    "MPP: " + mpp);
+            assertTrue(error.getMessage().contains("MPP"));
+        }
+    }
+
+    @Test
+    void rejectsInvalidCalibrationInBothImportAndConversion() {
+        for (String literal : List.of("0", "-0.0", "-1", "1e309", "-1e309", "1e-4000",
+                "NaN", "Infinity", "-Infinity", "\"NaN\"", "\"Infinity\"", "\"0.25\"",
+                "true", "[]", "{}")) {
+            var imported = assertThrows(IllegalArgumentException.class,
+                    () -> RegionsGeoJson.fromGeoJson(geoJsonWithMpp(literal), null), literal);
+            var converted = assertThrows(IllegalArgumentException.class,
+                    () -> RegionsGeoJson.fromAtlasRegionsJson(atlasWithMpp(literal)), literal);
+            assertTrue(imported.getMessage().contains("MPP"), literal);
+            assertTrue(converted.getMessage().contains("MPP"), literal);
+        }
+    }
+
+    @Test
+    void keepsAbsentOrNullCalibrationUnknown() {
+        String exported = RegionsGeoJson.toGeoJson(List.of(), "case/HE", 200, 100, null);
+        assertFalse(JsonParser.parseString(exported).getAsJsonObject()
+                .getAsJsonObject("atlas").has("mpp"));
+        assertNull(RegionsGeoJson.fromGeoJson(exported, null).mpp());
+        assertNull(RegionsGeoJson.fromGeoJson(geoJsonWithMpp("null"), null).mpp());
+        assertNull(RegionsGeoJson.fromGeoJson(
+                "{\"type\":\"FeatureCollection\",\"features\":[]}", null).mpp());
+        for (String source : List.of(atlasWithMpp("null"),
+                "{\"format\":\"atlas-regions/1\",\"regions\":[]}")) {
+            String converted = RegionsGeoJson.fromAtlasRegionsJson(source);
+            assertFalse(JsonParser.parseString(converted).getAsJsonObject()
+                    .getAsJsonObject("atlas").has("mpp"));
+            assertNull(RegionsGeoJson.fromGeoJson(converted, null).mpp());
+        }
+    }
+
+    @Test
+    void acceptsAllFinitePositiveCalibrationWithoutAnArbitraryRange() throws Exception {
+        for (double mpp : new double[] {Double.MIN_VALUE, 0.25, Double.MAX_VALUE}) {
+            String exported = RegionsGeoJson.toGeoJson(List.of(), "case/HE", 200, 100, mpp);
+            try (var reader = new JsonReader(new StringReader(exported))) {
+                reader.setLenient(false);
+                reader.skipValue();
+                assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+            }
+            assertEquals(Double.valueOf(mpp), RegionsGeoJson.fromGeoJson(exported, null).mpp());
+            String converted = RegionsGeoJson.fromAtlasRegionsJson(atlasWithMpp(Double.toString(mpp)));
+            assertEquals(Double.valueOf(mpp), RegionsGeoJson.fromGeoJson(converted, null).mpp());
+        }
+    }
+
+    private static String geoJsonWithMpp(String literal) {
+        return "{\"type\":\"FeatureCollection\",\"atlas\":{\"mpp\":" + literal + "},\"features\":[]}";
+    }
+
+    private static String atlasWithMpp(String literal) {
+        return "{\"format\":\"atlas-regions/1\",\"mpp\":" + literal + ",\"regions\":[]}";
+    }
 
     @Test
     void exportsAFeatureCollectionWithSlideMetadataAndStableIdentity() {

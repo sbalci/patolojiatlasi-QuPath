@@ -290,6 +290,14 @@ The distinction matters:
 The practical consequence: **editing a GeoJSON copy does not change what visitors see.** Export
 `.regions.json` again afterwards if the published teaching regions should change.
 
+**GeoJSON calibration.** The optional `atlas.mpp` is µm/px and must be a finite, positive
+JSON number. Missing or `null` means unknown; exporting with `null` omits the field.
+Export, import and `.regions.json` → GeoJSON conversion reject zero, negative values,
+NaN, infinity, numeric overflow and quoted numbers such as `"0.25"`. There is no additional
+pixel-size range restriction. Callers that previously used zero for unknown calibration
+must pass `null` instead. This validation applies to the GeoJSON exchange; it does not
+change the website-facing `.regions.json` publishing format.
+
 **Geometry interoperability.** Atlas reads and writes the vertices of points, multipoints, lines
 and polylines in the order stored by the ROI. Converting those vertices through JTS first can
 reverse a line, sort points or round subpixel coordinates. Multipart lines keep their separate
